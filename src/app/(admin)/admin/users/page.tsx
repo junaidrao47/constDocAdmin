@@ -5,13 +5,16 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiRequest } from "@/lib/api";
+import { t, type MessageKey } from "@/lib/messages";
 import type { User, UserList, UserRole } from "@/lib/types";
+import { useLocale } from "@/lib/use-locale";
 
 const roles: Array<"" | UserRole> = ["", "customer", "agent", "manager", "admin"];
 const pageSize = 20;
 
 export default function AdminUsersPage() {
   const client = useQueryClient();
+  const locale = useLocale();
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<"" | UserRole>("");
   const [status, setStatus] = useState<"" | "true" | "false">("");
@@ -46,11 +49,11 @@ export default function AdminUsersPage() {
     onSuccess: () => {
       setShowCreate(false);
       setForm({ name: "", email: "", phone: "", password: "", role: "customer" });
-      setFeedback("User created successfully.");
+      setFeedback(t(locale, "users.created"));
       void client.invalidateQueries({ queryKey: ["admin-users"] });
     },
     onError: (error: unknown) =>
-      setCreateError(error instanceof ApiError ? error.message : "Could not create user."),
+      setCreateError(error instanceof ApiError ? error.message : t(locale, "users.createError")),
   });
   const toggle = useMutation({
     mutationFn: ({ user, isActive }: { user: User; isActive: boolean }) =>
@@ -59,11 +62,11 @@ export default function AdminUsersPage() {
         body: JSON.stringify({ isActive }),
       }),
     onSuccess: (_, variables) => {
-      setFeedback(variables.isActive ? "Access enabled." : "Access disabled.");
+      setFeedback(t(locale, variables.isActive ? "users.accessEnabled" : "users.accessDisabled"));
       void client.invalidateQueries({ queryKey: ["admin-users"] });
     },
     onError: (error: unknown) =>
-      setFeedback(error instanceof ApiError ? error.message : "Could not update access."),
+      setFeedback(error instanceof ApiError ? error.message : t(locale, "users.accessError")),
   });
   /**
    * How many admins can still sign in, asked separately from the visible list.
@@ -96,7 +99,7 @@ export default function AdminUsersPage() {
     event.preventDefault();
     setCreateError("");
     if (form.name.trim().length < 2 || !form.email.includes("@") || form.password.length < 8) {
-      setCreateError("Enter a valid name, email, and password of at least 8 characters.");
+      setCreateError(t(locale, "users.invalidCreate"));
       return;
     }
     create.mutate();
@@ -110,12 +113,10 @@ export default function AdminUsersPage() {
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
-            Access control
+            {t(locale, "users.eyebrow")}
           </p>
-          <h1 className="mt-2 text-3xl font-semibold">User management</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Search accounts, create staff or customers, and control access.
-          </p>
+          <h1 className="mt-2 text-3xl font-semibold">{t(locale, "users.title")}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{t(locale, "users.description")}</p>
         </div>
         <Button
           className="bg-primary text-primary-foreground hover:bg-primary/90"
@@ -124,7 +125,7 @@ export default function AdminUsersPage() {
             setCreateError("");
           }}
         >
-          {showCreate ? "Close" : "Create user"}
+          {showCreate ? t(locale, "common.close") : t(locale, "users.create")}
         </Button>
       </header>
       {feedback && (
@@ -141,23 +142,23 @@ export default function AdminUsersPage() {
           onSubmit={submitCreate}
         >
           <Input
-            placeholder="Full name"
+            placeholder={t(locale, "users.ph.name")}
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
           />
           <Input
-            placeholder="Email"
+            placeholder={t(locale, "users.ph.email")}
             type="email"
             value={form.email}
             onChange={(event) => setForm({ ...form, email: event.target.value })}
           />
           <Input
-            placeholder="Phone (optional)"
+            placeholder={t(locale, "users.ph.phone")}
             value={form.phone}
             onChange={(event) => setForm({ ...form, phone: event.target.value })}
           />
           <Input
-            placeholder="Temporary password"
+            placeholder={t(locale, "users.ph.password")}
             type="password"
             value={form.password}
             onChange={(event) => setForm({ ...form, password: event.target.value })}
@@ -169,16 +170,14 @@ export default function AdminUsersPage() {
           >
             {roles.filter(Boolean).map((item) => (
               <option key={item} value={item}>
-                {item}
+                {t(locale, `role.${item}` as MessageKey)}
               </option>
             ))}
           </select>
           <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              Passwords must be 8–72 characters. Staff roles are created here only.
-            </p>
+            <p className="text-xs text-muted-foreground">{t(locale, "users.passwordHint")}</p>
             <Button disabled={create.isPending} className="bg-primary text-primary-foreground">
-              {create.isPending ? "Creating..." : "Create account"}
+              {create.isPending ? t(locale, "users.creating") : t(locale, "users.createAccount")}
             </Button>
           </div>
           {createError && (
@@ -190,13 +189,13 @@ export default function AdminUsersPage() {
       )}
       <div className="mb-5 grid gap-3 md:grid-cols-[1fr_180px_180px]">
         <Input
-          aria-label="Search users"
-          placeholder="Search name, email, or phone"
+          aria-label={t(locale, "users.searchAria")}
+          placeholder={t(locale, "users.searchPlaceholder")}
           value={search}
           onChange={(event) => updateSearch(event.target.value)}
         />
         <select
-          aria-label="Filter by role"
+          aria-label={t(locale, "users.roleAria")}
           className="h-10 rounded-md border border-border bg-card px-3 text-sm"
           value={role}
           onChange={(event) => {
@@ -204,15 +203,15 @@ export default function AdminUsersPage() {
             setPage(1);
           }}
         >
-          <option value="">All roles</option>
+          <option value="">{t(locale, "users.allRoles")}</option>
           {roles.filter(Boolean).map((item) => (
             <option key={item} value={item}>
-              {item}
+              {t(locale, `role.${item}` as MessageKey)}
             </option>
           ))}
         </select>
         <select
-          aria-label="Filter by access"
+          aria-label={t(locale, "users.accessAria")}
           className="h-10 rounded-md border border-border bg-card px-3 text-sm"
           value={status}
           onChange={(event) => {
@@ -220,19 +219,19 @@ export default function AdminUsersPage() {
             setPage(1);
           }}
         >
-          <option value="">All access</option>
-          <option value="true">Enabled</option>
-          <option value="false">Disabled</option>
+          <option value="">{t(locale, "users.allAccess")}</option>
+          <option value="true">{t(locale, "users.enabled")}</option>
+          <option value="false">{t(locale, "users.disabled")}</option>
         </select>
       </div>
       {query.isError && (
         <div className="border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-          <p>{query.error instanceof Error ? query.error.message : "Unable to load users."}</p>
+          <p>{query.error instanceof Error ? query.error.message : t(locale, "users.loadError")}</p>
           <Button
             className="mt-3 border border-destructive/30 bg-card text-destructive"
             onClick={() => void query.refetch()}
           >
-            Try again
+            {t(locale, "table.retry")}
           </Button>
         </div>
       )}
@@ -260,35 +259,37 @@ export default function AdminUsersPage() {
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-border bg-muted text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
-                  <th className="px-5 py-3">Account</th>
-                  <th className="px-5 py-3">Role</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Created</th>
-                  <th className="px-5 py-3 text-right">Access</th>
+                  <th className="px-5 py-3">{t(locale, "users.col.account")}</th>
+                  <th className="px-5 py-3">{t(locale, "users.col.role")}</th>
+                  <th className="px-5 py-3">{t(locale, "common.status")}</th>
+                  <th className="px-5 py-3">{t(locale, "users.col.created")}</th>
+                  <th className="px-5 py-3 text-right">{t(locale, "users.col.access")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {query.data.items.map((user) => (
                   <tr key={user.id}>
                     <td className="px-5 py-4">
-                      <p className="font-medium">{user.name ?? "Unnamed user"}</p>
+                      <p className="font-medium">{user.name ?? t(locale, "users.unnamed")}</p>
                       <p className="text-xs text-muted-foreground">{user.email}</p>
                     </td>
-                    <td className="px-5 py-4 uppercase text-xs tracking-wider">{user.role}</td>
+                    <td className="px-5 py-4 uppercase text-xs tracking-wider">
+                      {t(locale, `role.${user.role}` as MessageKey)}
+                    </td>
                     <td className="px-5 py-4">
-                      {user.isActive === false ? "Disabled" : "Enabled"}
+                      {t(locale, user.isActive === false ? "users.disabled" : "users.enabled")}
                     </td>
                     <td className="px-5 py-4 text-muted-foreground">
-                      {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-"}
+                      {user.createdAt
+                        ? new Date(user.createdAt).toLocaleDateString(
+                            locale === "es" ? "es-MX" : "en-US",
+                          )
+                        : "-"}
                     </td>
                     <td className="px-5 py-4 text-right">
                       <Button
                         disabled={toggle.isPending || isLastActiveAdmin(user)}
-                        title={
-                          isLastActiveAdmin(user)
-                            ? "The last active admin cannot be disabled."
-                            : undefined
-                        }
+                        title={isLastActiveAdmin(user) ? t(locale, "users.lastAdmin") : undefined}
                         className={
                           user.isActive === false
                             ? "bg-success text-primary-foreground"
@@ -296,7 +297,7 @@ export default function AdminUsersPage() {
                         }
                         onClick={() => toggle.mutate({ user, isActive: user.isActive === false })}
                       >
-                        {user.isActive === false ? "Enable" : "Disable"}
+                        {t(locale, user.isActive === false ? "users.enable" : "users.disable")}
                       </Button>
                     </td>
                   </tr>
@@ -306,7 +307,9 @@ export default function AdminUsersPage() {
           </div>
           <div className="mt-5 flex items-center justify-between text-sm text-muted-foreground">
             <span>
-              {query.data.total} account{query.data.total === 1 ? "" : "s"}
+              {t(locale, query.data.total === 1 ? "users.accountOne" : "users.accountMany", {
+                n: query.data.total,
+              })}
             </span>
             <div className="flex gap-2">
               <Button
@@ -314,7 +317,7 @@ export default function AdminUsersPage() {
                 className="border border-border bg-card"
                 onClick={() => setPage(page - 1)}
               >
-                Previous
+                {t(locale, "table.previous")}
               </Button>
               <span className="px-2 py-2">
                 {page} / {totalPages}
@@ -324,7 +327,7 @@ export default function AdminUsersPage() {
                 className="border border-border bg-card"
                 onClick={() => setPage(page + 1)}
               >
-                Next
+                {t(locale, "table.next")}
               </Button>
             </div>
           </div>
@@ -346,20 +349,23 @@ function UserCard({
   /** The card had no guard at all, so on a phone the last admin was always disableable. */
   isLastActiveAdmin: boolean;
 }) {
+  const locale = useLocale();
   return (
     <article className="border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="font-medium">{user.name ?? "Unnamed user"}</p>
+          <p className="font-medium">{user.name ?? t(locale, "users.unnamed")}</p>
           <p className="mt-1 break-all text-xs text-muted-foreground">{user.email}</p>
         </div>
-        <span className="text-xs font-semibold uppercase tracking-wider">{user.role}</span>
+        <span className="text-xs font-semibold uppercase tracking-wider">
+          {t(locale, `role.${user.role}` as MessageKey)}
+        </span>
       </div>
       <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-sm">
-        <span>{user.isActive === false ? "Disabled" : "Enabled"}</span>
+        <span>{t(locale, user.isActive === false ? "users.disabled" : "users.enabled")}</span>
         <Button
           disabled={pending || isLastActiveAdmin}
-          title={isLastActiveAdmin ? "The last active admin cannot be disabled." : undefined}
+          title={isLastActiveAdmin ? t(locale, "users.lastAdmin") : undefined}
           className={
             user.isActive === false
               ? "bg-success text-primary-foreground"
@@ -367,7 +373,7 @@ function UserCard({
           }
           onClick={() => toggle({ user, isActive: user.isActive === false })}
         >
-          {user.isActive === false ? "Enable" : "Disable"}
+          {t(locale, user.isActive === false ? "users.enable" : "users.disable")}
         </Button>
       </div>
     </article>

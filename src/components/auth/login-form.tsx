@@ -9,11 +9,14 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth-context";
+import { t, type MessageKey } from "@/lib/messages";
 import type { UserRole } from "@/lib/types";
+import { useLocale } from "@/lib/use-locale";
 
+// The messages are i18n keys; the form resolves them to the active locale at render time.
 const loginSchema = z.object({
-  email: z.string().email("Enter a valid work email."),
-  password: z.string().min(1, "Enter your password."),
+  email: z.string().email("login.err.email"),
+  password: z.string().min(1, "login.err.password"),
 });
 
 type LoginValues = z.infer<typeof loginSchema>;
@@ -31,6 +34,7 @@ const allowedRoles: Record<LoginAudience, UserRole[]> = {
 
 export function LoginForm({ audience }: { audience: LoginAudience }) {
   const router = useRouter();
+  const locale = useLocale();
   const { login, logout } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const {
@@ -46,16 +50,12 @@ export function LoginForm({ audience }: { audience: LoginAudience }) {
       const session = await login(values.email, values.password);
       if (!allowedRoles[audience].includes(session.user.role)) {
         logout();
-        setError(
-          isAdmin
-            ? "This account is not an administrator account."
-            : "Use the administrator sign-in for admin accounts.",
-        );
+        setError(t(locale, isAdmin ? "login.err.notAdmin" : "login.err.useAdmin"));
         return;
       }
       router.replace(destinations[audience]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to sign in.");
+      setError(cause instanceof Error ? cause.message : t(locale, "login.err.generic"));
     }
   };
 
@@ -85,36 +85,36 @@ export function LoginForm({ audience }: { audience: LoginAudience }) {
               className="mb-6 h-12 w-auto"
             />
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
-              Grupo G2H / {isAdmin ? "control" : "operations"}
+              {t(locale, isAdmin ? "login.eyebrow.control" : "login.eyebrow.operations")}
             </p>
             <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-              {isAdmin ? "Administrator sign in" : "Staff sign in"}
+              {t(locale, isAdmin ? "login.admin.title" : "login.staff.title")}
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              {isAdmin
-                ? "Manage people, permissions, and platform operations."
-                : "Review customer compliance work and document decisions."}
+              {t(locale, isAdmin ? "login.admin.subtitle" : "login.staff.subtitle")}
             </p>
           </div>
           <form className="space-y-5" onSubmit={handleSubmit(onSubmit)}>
             <label className="block text-sm font-medium text-muted-foreground">
-              Work email
+              {t(locale, "login.email")}
               <Input className="mt-2" type="email" autoComplete="email" {...register("email")} />
-              {errors.email && (
-                <span className="mt-1 block text-xs text-destructive">{errors.email.message}</span>
+              {errors.email?.message && (
+                <span className="mt-1 block text-xs text-destructive">
+                  {t(locale, errors.email.message as MessageKey)}
+                </span>
               )}
             </label>
             <label className="block text-sm font-medium text-muted-foreground">
-              Password
+              {t(locale, "login.password")}
               <Input
                 className="mt-2"
                 type="password"
                 autoComplete="current-password"
                 {...register("password")}
               />
-              {errors.password && (
+              {errors.password?.message && (
                 <span className="mt-1 block text-xs text-destructive">
-                  {errors.password.message}
+                  {t(locale, errors.password.message as MessageKey)}
                 </span>
               )}
             </label>
@@ -136,18 +136,18 @@ export function LoginForm({ audience }: { audience: LoginAudience }) {
               disabled={isSubmitting}
             >
               {isSubmitting
-                ? "Signing in..."
-                : `Sign in to ${isAdmin ? "control" : "staff"} workspace`}
+                ? t(locale, "login.submitting")
+                : t(locale, isAdmin ? "login.submit.admin" : "login.submit.staff")}
             </Button>
           </form>
           <div className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
             {isAdmin ? (
               <a className="text-primary underline underline-offset-4" href="/staff/login">
-                Staff sign in
+                {t(locale, "login.linkToStaff")}
               </a>
             ) : (
               <a className="text-primary underline underline-offset-4" href="/admin/login">
-                Administrator sign in
+                {t(locale, "login.linkToAdmin")}
               </a>
             )}
           </div>

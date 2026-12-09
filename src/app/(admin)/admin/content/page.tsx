@@ -14,6 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/api";
+import { t, type Locale } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 import {
   BODY_FONTS,
   HEADING_FONTS,
@@ -30,6 +32,7 @@ const WEIGHTS = [400, 500, 600, 700];
 const SIZE_REM: Record<string, string> = { sm: "0.9rem", md: "1rem", lg: "1.25rem", xl: "1.6rem" };
 
 export default function AdminContentPage() {
+  const locale = useLocale();
   const query = useQuery({ queryKey: ["cms-content"], queryFn: listContent });
   const [historyKey, setHistoryKey] = useState<string | null>(null);
 
@@ -46,17 +49,17 @@ export default function AdminContentPage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Homepage"
-        title="Site content"
-        description="Edit the headlines and text shown across the public website, in both languages. Both languages are required before a text can be published."
+        eyebrow={t(locale, "hp.eyebrow")}
+        title={t(locale, "ct.title")}
+        description={t(locale, "ct.description")}
       />
 
       {query.isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">{t(locale, "common.loading")}</p>
       ) : query.isError ? (
         <div className="grid gap-2">
-          <p className="text-sm text-destructive">{errorMessage(query.error, "Could not load content.")}</p>
-          <Button variant="outline" size="sm" onClick={() => query.refetch()}>Retry</Button>
+          <p className="text-sm text-destructive">{errorMessage(query.error, t(locale, "ct.loadError"))}</p>
+          <Button variant="outline" size="sm" onClick={() => query.refetch()}>{t(locale, "common.retry")}</Button>
         </div>
       ) : (
         <div className="grid gap-8">
@@ -64,19 +67,19 @@ export default function AdminContentPage() {
             <section key={group} className="grid gap-4">
               <h2 className="text-lg font-semibold">{group}</h2>
               {entries.map((entry) => (
-                <ContentCard key={entry.key} entry={entry} onHistory={() => setHistoryKey(entry.key)} />
+                <ContentCard key={entry.key} entry={entry} locale={locale} onHistory={() => setHistoryKey(entry.key)} />
               ))}
             </section>
           ))}
         </div>
       )}
 
-      {historyKey && <HistoryDialog contentKey={historyKey} onClose={() => setHistoryKey(null)} />}
+      {historyKey && <HistoryDialog contentKey={historyKey} locale={locale} onClose={() => setHistoryKey(null)} />}
     </div>
   );
 }
 
-function ContentCard({ entry, onHistory }: { entry: ContentEntry; onHistory: () => void }) {
+function ContentCard({ entry, locale, onHistory }: { entry: ContentEntry; locale: Locale; onHistory: () => void }) {
   const client = useQueryClient();
   const [en, setEn] = useState(entry.en);
   const [es, setEs] = useState(entry.es);
@@ -101,10 +104,10 @@ function ContentCard({ entry, onHistory }: { entry: ContentEntry; onHistory: () 
   const save = useMutation({
     mutationFn: (publish: boolean) => putContent(entry.key, { en, es, style, publish }),
     onSuccess: (_data, publish) => {
-      toast.success(publish ? "Published." : "Draft saved.");
+      toast.success(t(locale, publish ? "ct.toast.published" : "ct.toast.draftSaved"));
       void client.invalidateQueries({ queryKey: ["cms-content"] });
     },
-    onError: (e) => toast.error(errorMessage(e, "Could not save.")),
+    onError: (e) => toast.error(errorMessage(e, t(locale, "ct.toast.saveError"))),
   });
 
   const dirty =
@@ -127,8 +130,8 @@ function ContentCard({ entry, onHistory }: { entry: ContentEntry; onHistory: () 
             <CardDescription className="font-mono text-xs">{entry.key}</CardDescription>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant={entry.status === "published" ? "default" : "secondary"}>{entry.status}</Badge>
-            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="History" onClick={onHistory}>
+            <Badge variant={entry.status === "published" ? "default" : "secondary"}>{t(locale, entry.status === "published" ? "ct.published" : "ct.draft")}</Badge>
+            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={t(locale, "ct.history")} onClick={onHistory}>
               <History size={15} />
             </Button>
           </div>
@@ -136,34 +139,34 @@ function ContentCard({ entry, onHistory }: { entry: ContentEntry; onHistory: () 
       </CardHeader>
       <CardContent className="grid gap-4">
         <div className="grid gap-4 md:grid-cols-2">
-          <LocaleField label="Spanish" value={es} onChange={setEs} max={entry.maxLength} multiline={multiline} />
-          <LocaleField label="English" value={en} onChange={setEn} max={entry.maxLength} multiline={multiline} />
+          <LocaleField label={t(locale, "svc.es")} value={es} onChange={setEs} max={entry.maxLength} multiline={multiline} />
+          <LocaleField label={t(locale, "svc.en")} value={en} onChange={setEn} max={entry.maxLength} multiline={multiline} />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="grid gap-1.5">
-            <Label className="text-xs">Font</Label>
+            <Label className="text-xs">{t(locale, "ct.font")}</Label>
             <Select value={fontFamily} onValueChange={setFontFamily}>
               <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
               <SelectContent>{FONT_OPTIONS.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid gap-1.5">
-            <Label className="text-xs">Weight</Label>
+            <Label className="text-xs">{t(locale, "ct.weight")}</Label>
             <Select value={fontWeight ? String(fontWeight) : "default"} onValueChange={(v) => setFontWeight(v === "default" ? null : Number(v))}>
               <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="default">Default</SelectItem>
+                <SelectItem value="default">{t(locale, "ct.default")}</SelectItem>
                 {WEIGHTS.map((w) => <SelectItem key={w} value={String(w)}>{w}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div className="grid gap-1.5">
-            <Label className="text-xs">Size</Label>
+            <Label className="text-xs">{t(locale, "ct.size")}</Label>
             <Select value={sizeStep ?? "default"} onValueChange={(v) => setSizeStep(v === "default" ? null : v)}>
               <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="default">Default</SelectItem>
+                <SelectItem value="default">{t(locale, "ct.default")}</SelectItem>
                 {SIZE_STEPS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
@@ -172,7 +175,7 @@ function ContentCard({ entry, onHistory }: { entry: ContentEntry; onHistory: () 
 
         {(es || en) && (
           <div className="rounded border border-dashed border-border bg-muted/30 p-3">
-            <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Preview (Spanish)</p>
+            <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">{t(locale, "ct.preview")}</p>
             <p className="whitespace-pre-wrap" style={{ fontFamily: previewFont, fontWeight: fontWeight ?? undefined, fontSize: previewSize }}>
               {es || en}
             </p>
@@ -180,9 +183,9 @@ function ContentCard({ entry, onHistory }: { entry: ContentEntry; onHistory: () 
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={() => save.mutate(false)} disabled={save.isPending || !dirty}>Save draft</Button>
-          <Button onClick={() => save.mutate(true)} disabled={save.isPending || !canPublish}>Publish</Button>
-          {!canPublish && <span className="text-xs text-muted-foreground">Both languages are required to publish.</span>}
+          <Button variant="outline" onClick={() => save.mutate(false)} disabled={save.isPending || !dirty}>{t(locale, "ct.saveDraft")}</Button>
+          <Button onClick={() => save.mutate(true)} disabled={save.isPending || !canPublish}>{t(locale, "ct.publish")}</Button>
+          {!canPublish && <span className="text-xs text-muted-foreground">{t(locale, "ct.bothRequired")}</span>}
         </div>
       </CardContent>
     </Card>
@@ -217,24 +220,24 @@ function LocaleField({
   );
 }
 
-function HistoryDialog({ contentKey, onClose }: { contentKey: string; onClose: () => void }) {
+function HistoryDialog({ contentKey, locale, onClose }: { contentKey: string; locale: Locale; onClose: () => void }) {
   const query = useQuery({ queryKey: ["cms-content-history", contentKey], queryFn: () => contentHistory(contentKey) });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Publish history — {contentKey}</DialogTitle>
+          <DialogTitle>{t(locale, "ct.historyTitle", { key: contentKey })}</DialogTitle>
         </DialogHeader>
         {query.isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <p className="text-sm text-muted-foreground">{t(locale, "common.loading")}</p>
         ) : (query.data ?? []).length === 0 ? (
-          <p className="text-sm text-muted-foreground">No published versions yet.</p>
+          <p className="text-sm text-muted-foreground">{t(locale, "ct.noVersions")}</p>
         ) : (
           <ul className="grid gap-3">
             {(query.data as ContentHistoryEntry[]).map((h) => (
               <li key={h.id} className="border border-border p-2.5">
                 <p className="text-xs text-muted-foreground">
-                  v{h.version} · {h.locale.toUpperCase()} · {new Date(h.publishedAt).toLocaleString()}
+                  v{h.version} · {h.locale.toUpperCase()} · {new Date(h.publishedAt).toLocaleString(locale === "es" ? "es-MX" : "en-US")}
                 </p>
                 <p className="mt-1 whitespace-pre-wrap text-sm">{h.value}</p>
               </li>

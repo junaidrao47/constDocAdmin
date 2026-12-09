@@ -22,7 +22,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiRequest } from "@/lib/api";
 import { messageForError } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { t, type Locale } from "@/lib/messages";
 import type { Service } from "@/lib/types";
+import { useLocale } from "@/lib/use-locale";
 
 // ── Local shapes for the pricing rules (not in the shared types yet) ──────────
 interface Industry {
@@ -66,6 +68,7 @@ const num = (v: number | string) => (typeof v === "number" ? v : Number(v));
 
 export default function AdminCalculatorPage() {
   const client = useQueryClient();
+  const locale = useLocale();
 
   // Invalidate the preview whenever a rule changes so it recomputes against the new numbers.
   function onRulesChanged() {
@@ -75,34 +78,36 @@ export default function AdminCalculatorPage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Pricing"
-        title="Calculator & pricing"
-        description="Edit the rules behind the public quote calculator — worker-range base prices, location multipliers and city fees, industry weights and quote settings. Changes apply immediately; the live preview recalculates as you edit."
+        eyebrow={t(locale, "calc.eyebrow")}
+        title={t(locale, "calc.title")}
+        description={t(locale, "calc.description")}
       />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div>
           <Tabs defaultValue="worker-ranges">
             <TabsList className="mb-5 flex-wrap">
-              <TabsTrigger value="worker-ranges">Worker ranges</TabsTrigger>
-              <TabsTrigger value="locations">Locations</TabsTrigger>
-              <TabsTrigger value="industries">Industries</TabsTrigger>
-              <TabsTrigger value="settings">Quote settings</TabsTrigger>
+              <TabsTrigger value="worker-ranges">{t(locale, "calc.tab.workerRanges")}</TabsTrigger>
+              <TabsTrigger value="locations">{t(locale, "calc.tab.locations")}</TabsTrigger>
+              <TabsTrigger value="industries">{t(locale, "calc.tab.industries")}</TabsTrigger>
+              <TabsTrigger value="settings">{t(locale, "calc.tab.settings")}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="worker-ranges">
               <RuleCrud<WorkerRange>
-                title="Worker range"
-                noun="worker range"
-                description="The base price for a band of worker counts. The matching band's base price is the starting point of every estimate."
+                title={t(locale, "calc.wr.title")}
+                noun={locale === "es" ? "rango de trabajadores" : "worker range"}
+                nounPlural={locale === "es" ? "rangos de trabajadores" : "worker ranges"}
+                locale={locale}
+                description={t(locale, "calc.wr.desc")}
                 endpoint="/admin/worker-ranges"
                 queryKey="admin-worker-ranges"
                 onChanged={onRulesChanged}
-                columns={workerRangeColumns}
+                columns={workerRangeColumns(locale)}
                 fields={[
-                  { name: "minWorkers", label: "Min workers", kind: "number", min: 0, step: "1" },
-                  { name: "maxWorkers", label: "Max workers", kind: "number", min: 1, step: "1", nullable: true, help: "Blank = no upper limit." },
-                  { name: "basePrice", label: "Base price (MXN)", kind: "number", min: 0, step: "0.01" },
+                  { name: "minWorkers", label: t(locale, "calc.wr.min"), kind: "number", min: 0, step: "1" },
+                  { name: "maxWorkers", label: t(locale, "calc.wr.max"), kind: "number", min: 1, step: "1", nullable: true, help: t(locale, "calc.wr.maxHelp") },
+                  { name: "basePrice", label: t(locale, "calc.basePrice"), kind: "number", min: 0, step: "0.01" },
                 ]}
                 toForm={(r) => ({
                   minWorkers: String(r.minWorkers),
@@ -119,18 +124,20 @@ export default function AdminCalculatorPage() {
 
             <TabsContent value="locations">
               <RuleCrud<Location>
-                title="Location"
-                noun="location"
-                description="A state + city with its price multiplier and flat city fee. The multiplier scales the worker-base portion; the city fee is added at the end."
+                title={t(locale, "calc.loc.title")}
+                noun={locale === "es" ? "ubicación" : "location"}
+                nounPlural={locale === "es" ? "ubicaciones" : "locations"}
+                locale={locale}
+                description={t(locale, "calc.loc.desc")}
                 endpoint="/admin/locations"
                 queryKey="admin-locations"
                 onChanged={onRulesChanged}
-                columns={locationColumns}
+                columns={locationColumns(locale)}
                 fields={[
-                  { name: "state", label: "State", kind: "text" },
-                  { name: "city", label: "City", kind: "text" },
-                  { name: "multiplier", label: "Multiplier", kind: "number", min: 0.0001, step: "0.0001", help: "1 = base price." },
-                  { name: "cityFee", label: "City fee (MXN)", kind: "number", min: 0, step: "0.01", help: "Flat fee added after multipliers." },
+                  { name: "state", label: t(locale, "calc.loc.state"), kind: "text" },
+                  { name: "city", label: t(locale, "calc.loc.city"), kind: "text" },
+                  { name: "multiplier", label: t(locale, "calc.loc.multiplier"), kind: "number", min: 0.0001, step: "0.0001", help: t(locale, "calc.loc.multiplierHelp") },
+                  { name: "cityFee", label: t(locale, "calc.loc.cityFee"), kind: "number", min: 0, step: "0.01", help: t(locale, "calc.loc.cityFeeHelp") },
                 ]}
                 toForm={(r) => ({
                   state: r.state,
@@ -149,17 +156,19 @@ export default function AdminCalculatorPage() {
 
             <TabsContent value="industries">
               <RuleCrud<Industry>
-                title="Industry"
-                noun="industry"
-                description="Industries carry a price weight that scales the worker-base portion of the estimate. 1 means no change."
+                title={t(locale, "calc.ind.title")}
+                noun={locale === "es" ? "industria" : "industry"}
+                nounPlural={locale === "es" ? "industrias" : "industries"}
+                locale={locale}
+                description={t(locale, "calc.ind.desc")}
                 endpoint="/admin/industries"
                 queryKey="admin-industries"
                 onChanged={onRulesChanged}
-                columns={industryColumns}
+                columns={industryColumns(locale)}
                 fields={[
-                  { name: "name", label: "Name", kind: "text" },
-                  { name: "priceWeight", label: "Price weight", kind: "number", min: 0.0001, step: "0.0001", help: "1 = no change." },
-                  { name: "description", label: "Description", kind: "text", required: false },
+                  { name: "name", label: t(locale, "common.name"), kind: "text" },
+                  { name: "priceWeight", label: t(locale, "calc.ind.weight"), kind: "number", min: 0.0001, step: "0.0001", help: t(locale, "calc.ind.weightHelp") },
+                  { name: "description", label: t(locale, "calc.descriptionLabel"), kind: "text", required: false },
                 ]}
                 toForm={(r) => ({
                   name: r.name,
@@ -175,36 +184,40 @@ export default function AdminCalculatorPage() {
             </TabsContent>
 
             <TabsContent value="settings">
-              <QuoteSettings />
+              <QuoteSettings locale={locale} />
             </TabsContent>
           </Tabs>
         </div>
 
-        <EstimatePreview />
+        <EstimatePreview locale={locale} />
       </div>
     </div>
   );
 }
 
 // ── Rule table columns ────────────────────────────────────────────────────────
-const statusCell = <T extends { isActive: boolean }>(row: T) => (
-  <Badge variant={row.isActive ? "secondary" : "outline"}>{row.isActive ? "Active" : "Inactive"}</Badge>
-);
+function statusTone<T extends { isActive: boolean }>(row: T, locale: Locale) {
+  return (
+    <Badge variant={row.isActive ? "secondary" : "outline"}>
+      {t(locale, row.isActive ? "common.active" : "common.inactive")}
+    </Badge>
+  );
+}
 
-const workerRangeColumns: Column<WorkerRange>[] = [
+const workerRangeColumns = (locale: Locale): Column<WorkerRange>[] => [
   {
     id: "range",
-    header: "Workers",
+    header: t(locale, "calc.col.workers"),
     cell: (r) => <span className="font-medium">{r.minWorkers}–{r.maxWorkers ?? "∞"}</span>,
   },
-  { id: "basePrice", header: "Base price", align: "right", cell: (r) => formatMoney(num(r.basePrice)) },
-  { id: "status", header: "Status", cell: statusCell },
+  { id: "basePrice", header: t(locale, "calc.col.basePrice"), align: "right", cell: (r) => formatMoney(num(r.basePrice)) },
+  { id: "status", header: t(locale, "common.status"), cell: (r) => statusTone(r, locale) },
 ];
 
-const locationColumns: Column<Location>[] = [
+const locationColumns = (locale: Locale): Column<Location>[] => [
   {
     id: "location",
-    header: "Location",
+    header: t(locale, "calc.col.location"),
     cell: (r) => (
       <>
         <p className="font-medium">{r.city}</p>
@@ -212,19 +225,19 @@ const locationColumns: Column<Location>[] = [
       </>
     ),
   },
-  { id: "multiplier", header: "Multiplier", align: "right", cell: (r) => `×${num(r.multiplier)}` },
-  { id: "cityFee", header: "City fee", align: "right", cell: (r) => formatMoney(num(r.cityFee)) },
-  { id: "status", header: "Status", cell: statusCell },
+  { id: "multiplier", header: t(locale, "calc.col.multiplier"), align: "right", cell: (r) => `×${num(r.multiplier)}` },
+  { id: "cityFee", header: t(locale, "calc.col.cityFee"), align: "right", cell: (r) => formatMoney(num(r.cityFee)) },
+  { id: "status", header: t(locale, "common.status"), cell: (r) => statusTone(r, locale) },
 ];
 
-const industryColumns: Column<Industry>[] = [
-  { id: "name", header: "Name", cell: (r) => <span className="font-medium">{r.name}</span> },
-  { id: "weight", header: "Price weight", align: "right", cell: (r) => `×${num(r.priceWeight)}` },
-  { id: "status", header: "Status", cell: statusCell },
+const industryColumns = (locale: Locale): Column<Industry>[] => [
+  { id: "name", header: t(locale, "common.name"), cell: (r) => <span className="font-medium">{r.name}</span> },
+  { id: "weight", header: t(locale, "calc.col.weight"), align: "right", cell: (r) => `×${num(r.priceWeight)}` },
+  { id: "status", header: t(locale, "common.status"), cell: (r) => statusTone(r, locale) },
 ];
 
 // ── Quote settings ────────────────────────────────────────────────────────────
-function QuoteSettings() {
+function QuoteSettings({ locale }: { locale: Locale }) {
   const client = useQueryClient();
   const settings = useQuery({
     queryKey: ["admin-settings"],
@@ -255,23 +268,21 @@ function QuoteSettings() {
       }
     },
     onSuccess: () => {
-      toast.success("Quote settings saved.");
+      toast.success(t(locale, "calc.qs.saved"));
       setDraft(null);
       void client.invalidateQueries({ queryKey: ["admin-settings"] });
     },
-    onError: (error: unknown) => toast.error(messageForError(error, "Could not save settings.")),
+    onError: (error: unknown) => toast.error(messageForError(error, t(locale, "calc.qs.saveError"))),
   });
 
   const set = (key: string, value: string) => setDraft({ ...values, [key]: value });
 
   return (
     <div className="max-w-md rounded-lg border border-border bg-card p-6">
-      <p className="mb-5 text-sm text-muted-foreground">
-        Defaults applied to new quotations. Validity drives the quote expiry date.
-      </p>
+      <p className="mb-5 text-sm text-muted-foreground">{t(locale, "calc.qs.intro")}</p>
       <div className="grid gap-4">
         <div className="grid gap-1.5">
-          <Label htmlFor="quote-validity">Quote validity (days)</Label>
+          <Label htmlFor="quote-validity">{t(locale, "calc.qs.validity")}</Label>
           <Input
             id="quote-validity"
             type="number"
@@ -282,7 +293,7 @@ function QuoteSettings() {
           />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="payment-terms">Payment terms (days)</Label>
+          <Label htmlFor="payment-terms">{t(locale, "calc.qs.paymentTerms")}</Label>
           <Input
             id="payment-terms"
             type="number"
@@ -293,22 +304,22 @@ function QuoteSettings() {
           />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="currency">Currency (ISO-4217)</Label>
+          <Label htmlFor="currency">{t(locale, "calc.qs.currency")}</Label>
           <Input
             id="currency"
             maxLength={3}
             value={values.currency}
             onChange={(e) => set("currency", e.target.value.toUpperCase())}
           />
-          <span className="text-xs text-muted-foreground">Client is Mexican — keep MXN unless told otherwise.</span>
+          <span className="text-xs text-muted-foreground">{t(locale, "calc.qs.currencyHelp")}</span>
         </div>
         <div className="flex items-center gap-3 pt-2">
           <Button onClick={() => save.mutate(values)} disabled={save.isPending || !draft}>
-            {save.isPending ? "Saving…" : "Save settings"}
+            {save.isPending ? t(locale, "calc.qs.saving") : t(locale, "calc.qs.save")}
           </Button>
           {draft && (
             <Button variant="outline" onClick={() => setDraft(null)} disabled={save.isPending}>
-              Reset
+              {t(locale, "calc.qs.reset")}
             </Button>
           )}
         </div>
@@ -318,7 +329,7 @@ function QuoteSettings() {
 }
 
 // ── Live estimate preview ─────────────────────────────────────────────────────
-function EstimatePreview() {
+function EstimatePreview({ locale }: { locale: Locale }) {
   const industries = useQuery({ queryKey: ["admin-industries"], queryFn: () => apiRequest<Industry[]>("/admin/industries") });
   const locations = useQuery({ queryKey: ["admin-locations"], queryFn: () => apiRequest<Location[]>("/admin/locations") });
   const services = useQuery({ queryKey: ["admin-services"], queryFn: () => apiRequest<Service[]>("/admin/services") });
@@ -355,14 +366,14 @@ function EstimatePreview() {
 
   return (
     <aside className="lg:sticky lg:top-6 h-fit rounded-lg border border-border bg-card p-6">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Live estimate</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Recomputes against the current rules as you edit them.</p>
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{t(locale, "calc.ep.liveEstimate")}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">{t(locale, "calc.ep.recomputes")}</p>
 
       <div className="mt-5 grid gap-4">
         <div className="grid gap-1.5">
-          <Label>Industry</Label>
+          <Label>{t(locale, "calc.ep.industry")}</Label>
           <Select value={industryId || undefined} onValueChange={setIndustryId}>
-            <SelectTrigger><SelectValue placeholder="Select industry" /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder={t(locale, "calc.ep.selectIndustry")} /></SelectTrigger>
             <SelectContent>
               {activeIndustries.map((i) => (
                 <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>
@@ -371,9 +382,9 @@ function EstimatePreview() {
           </Select>
         </div>
         <div className="grid gap-1.5">
-          <Label>Location</Label>
+          <Label>{t(locale, "calc.ep.location")}</Label>
           <Select value={locationId || undefined} onValueChange={setLocationId}>
-            <SelectTrigger><SelectValue placeholder="Select location" /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder={t(locale, "calc.ep.selectLocation")} /></SelectTrigger>
             <SelectContent>
               {activeLocations.map((l) => (
                 <SelectItem key={l.id} value={l.id}>{l.city}, {l.state}</SelectItem>
@@ -382,12 +393,12 @@ function EstimatePreview() {
           </Select>
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="preview-workers">Worker count</Label>
+          <Label htmlFor="preview-workers">{t(locale, "calc.ep.workerCount")}</Label>
           <Input id="preview-workers" type="number" min={1} value={workerCount} onChange={(e) => setWorkerCount(e.target.value)} />
         </div>
         {activeServices.length > 0 && (
           <div className="grid gap-2">
-            <Label>Services</Label>
+            <Label>{t(locale, "pkg.field.services")}</Label>
             <div className="max-h-40 space-y-2 overflow-auto rounded-md border border-border p-3">
               {activeServices.map((s) => (
                 <label key={s.id} className="flex items-center gap-2 text-sm">
@@ -403,22 +414,22 @@ function EstimatePreview() {
 
       <div className="mt-6 border-t border-border pt-5">
         {!ready ? (
-          <p className="text-sm text-muted-foreground">Pick an industry and location to see the estimate.</p>
+          <p className="text-sm text-muted-foreground">{t(locale, "calc.ep.pickPrompt")}</p>
         ) : preview.isPending ? (
-          <p className="text-sm text-muted-foreground">Calculating…</p>
+          <p className="text-sm text-muted-foreground">{t(locale, "calc.ep.calculating")}</p>
         ) : preview.isError ? (
-          <p className="text-sm text-destructive">{messageForError(preview.error, "No worker range covers that count.")}</p>
+          <p className="text-sm text-destructive">{messageForError(preview.error, t(locale, "calc.ep.noRange"))}</p>
         ) : preview.data ? (
           <dl className="space-y-2 text-sm">
-            <Row label={`Worker base × ${preview.data.locationMultiplier} × ${preview.data.industryWeight}`} value={formatMoney(preview.data.workerBasePrice * preview.data.locationMultiplier * preview.data.industryWeight)} />
+            <Row label={t(locale, "calc.ep.workerBaseRow", { m: preview.data.locationMultiplier, w: preview.data.industryWeight })} value={formatMoney(preview.data.workerBasePrice * preview.data.locationMultiplier * preview.data.industryWeight)} />
             {preview.data.serviceCharges.map((c) => (
               <Row key={c.serviceId} label={c.name} value={formatMoney(c.price)} muted />
             ))}
-            <Row label="City fee" value={formatMoney(preview.data.cityFee)} muted />
+            <Row label={t(locale, "calc.ep.cityFee")} value={formatMoney(preview.data.cityFee)} muted />
             <div className="my-2 border-t border-border" />
-            <Row label="Subtotal" value={formatMoney(preview.data.subtotal)} />
+            <Row label={t(locale, "calc.ep.subtotal")} value={formatMoney(preview.data.subtotal)} />
             <div className="flex items-center justify-between pt-2">
-              <dt className="text-base font-semibold">Total</dt>
+              <dt className="text-base font-semibold">{t(locale, "calc.ep.total")}</dt>
               <dd className="text-xl font-semibold text-primary">{formatMoney(preview.data.total)}</dd>
             </div>
           </dl>

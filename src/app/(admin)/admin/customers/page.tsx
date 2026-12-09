@@ -22,7 +22,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiRequest } from "@/lib/api";
 import { messageForError } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { t, type Locale, type MessageKey } from "@/lib/messages";
 import { useListQuery } from "@/lib/use-list-query";
+import { useLocale } from "@/lib/use-locale";
 import type {
   AccountStatus,
   AdminCustomer,
@@ -31,10 +33,10 @@ import type {
   ManagerSummary,
 } from "@/lib/types";
 
-const TABS: { status: AccountStatus; label: string }[] = [
-  { status: "pending_approval", label: "Pending approval" },
-  { status: "approved", label: "Approved" },
-  { status: "suspended", label: "Suspended" },
+const TABS: { status: AccountStatus; labelKey: MessageKey; emptyKey: MessageKey }[] = [
+  { status: "pending_approval", labelKey: "cust.tab.pending", emptyKey: "cust.emptyPending" },
+  { status: "approved", labelKey: "cust.tab.approved", emptyKey: "cust.emptyApproved" },
+  { status: "suspended", labelKey: "cust.tab.suspended", emptyKey: "cust.emptySuspended" },
 ];
 
 /** A count badge per tab, asked with pageSize=1 so only the total matters. */
@@ -49,6 +51,7 @@ function useStatusCount(status: AccountStatus) {
 
 export default function AdminCustomersPage() {
   const client = useQueryClient();
+  const locale = useLocale();
   const [tab, setTab] = useState<AccountStatus>("pending_approval");
   const [search, setSearch] = useState("");
 
@@ -86,7 +89,7 @@ export default function AdminCustomersPage() {
   const suspend = useMutation({
     mutationFn: (id: string) => apiRequest(`/admin/customers/${id}/suspend`, { method: "POST" }),
     onSuccess: () => {
-      toast.success("Customer suspended.");
+      toast.success(t(locale, "cust.toast.suspended"));
       setSuspending(null);
       refresh();
     },
@@ -94,7 +97,7 @@ export default function AdminCustomersPage() {
   const reactivate = useMutation({
     mutationFn: (id: string) => apiRequest(`/admin/customers/${id}/reactivate`, { method: "POST" }),
     onSuccess: () => {
-      toast.success("Customer reactivated.");
+      toast.success(t(locale, "cust.toast.reactivated"));
       setReactivating(null);
       refresh();
     },
@@ -103,41 +106,41 @@ export default function AdminCustomersPage() {
   const managerName = (id: string | null) => {
     if (!id) return "—";
     const m = managerById.get(id);
-    return m ? (m.name ?? m.email) : "Assigned";
+    return m ? (m.name ?? m.email) : t(locale, "cust.assigned");
   };
 
   const columns: Column<AdminCustomer>[] = [
     {
       id: "account",
-      header: "Customer",
+      header: t(locale, "quote.col.customer"),
       cell: (row) => (
         <div>
-          <p className="font-medium">{row.name ?? "Unnamed"}</p>
+          <p className="font-medium">{row.name ?? t(locale, "quote.unnamed")}</p>
           <p className="text-xs text-muted-foreground">{row.email}</p>
         </div>
       ),
     },
     {
       id: "persona",
-      header: "Persona",
+      header: t(locale, "cust.col.persona"),
       hideBelow: "md",
       cell: (row) => (row.persona ? <StatusBadge status={row.persona} /> : <span className="text-muted-foreground">—</span>),
     },
     {
       id: "city",
-      header: "City",
+      header: t(locale, "cust.col.city"),
       hideBelow: "lg",
       cell: (row) => row.city ?? <span className="text-muted-foreground">—</span>,
     },
     {
       id: "manager",
-      header: "Manager",
+      header: t(locale, "cust.col.manager"),
       hideBelow: "md",
       cell: (row) => <span className="text-sm">{managerName(row.managerId)}</span>,
     },
     {
       id: "registered",
-      header: "Registered",
+      header: t(locale, "cust.col.registered"),
       hideBelow: "sm",
       cell: (row) => <span className="text-muted-foreground">{formatDate(row.createdAt)}</span>,
     },
@@ -146,9 +149,9 @@ export default function AdminCustomersPage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Account lifecycle"
-        title="Customers"
-        description="Approve new registrations, assign managers, and manage account access."
+        eyebrow={t(locale, "cust.eyebrow")}
+        title={t(locale, "cust.title")}
+        description={t(locale, "cust.description")}
       />
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -166,7 +169,7 @@ export default function AdminCustomersPage() {
                   : "rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
               }
             >
-              {item.label}
+              {t(locale, item.labelKey)}
               {count !== undefined && (
                 <span className={active ? "ml-2 opacity-80" : "ml-2 text-muted-foreground"}>({count})</span>
               )}
@@ -174,8 +177,8 @@ export default function AdminCustomersPage() {
           );
         })}
         <Input
-          aria-label="Search customers"
-          placeholder="Search name or email"
+          aria-label={t(locale, "cust.searchAria")}
+          placeholder={t(locale, "cust.searchPlaceholder")}
           className="ml-auto w-full sm:w-64"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -186,28 +189,29 @@ export default function AdminCustomersPage() {
         columns={columns}
         state={list}
         rowKey={(row) => row.id}
-        noun="customer"
-        emptyMessage={`No ${TABS.find((t) => t.status === tab)?.label.toLowerCase()} customers.`}
+        noun={locale === "es" ? "cliente" : "customer"}
+        nounPlural={locale === "es" ? "clientes" : "customers"}
+        emptyMessage={t(locale, TABS.find((item) => item.status === tab)?.emptyKey ?? "cust.emptyPending")}
         actions={(row) => (
           <div className="flex justify-end gap-2">
             {row.accountStatus === "pending_approval" && (
               <Button size="sm" onClick={() => setApproving(row)}>
-                Approve
+                {t(locale, "cust.approve")}
               </Button>
             )}
             {row.accountStatus === "approved" && (
               <>
                 <Button size="sm" variant="outline" onClick={() => setReassigning(row)}>
-                  Reassign
+                  {t(locale, "cust.reassign")}
                 </Button>
                 <Button size="sm" variant="destructive" onClick={() => setSuspending(row)}>
-                  Suspend
+                  {t(locale, "cust.suspend")}
                 </Button>
               </>
             )}
             {row.accountStatus === "suspended" && (
               <Button size="sm" onClick={() => setReactivating(row)}>
-                Reactivate
+                {t(locale, "cust.reactivate")}
               </Button>
             )}
           </div>
@@ -218,6 +222,7 @@ export default function AdminCustomersPage() {
         <ApproveDialog
           customer={approving}
           managers={managers.data ?? []}
+          locale={locale}
           onOpenChange={(open) => !open && setApproving(null)}
           onApproved={() => {
             setApproving(null);
@@ -231,6 +236,7 @@ export default function AdminCustomersPage() {
         <ReassignDialog
           customer={reassigning}
           managers={managers.data ?? []}
+          locale={locale}
           onOpenChange={(open) => !open && setReassigning(null)}
           onDone={() => {
             setReassigning(null);
@@ -243,9 +249,11 @@ export default function AdminCustomersPage() {
       <ConfirmDialog
         open={suspending !== null}
         onOpenChange={(open) => !open && setSuspending(null)}
-        title="Suspend customer"
-        description={`Suspend ${suspending?.name ?? suspending?.email ?? "this customer"}? They lose portal access and any active session ends immediately.`}
-        confirmLabel="Suspend"
+        title={t(locale, "cust.suspendTitle")}
+        description={t(locale, "cust.suspendDesc", {
+          who: suspending?.name ?? suspending?.email ?? t(locale, "cust.thisCustomer"),
+        })}
+        confirmLabel={t(locale, "cust.suspend")}
         variant="destructive"
         isPending={suspend.isPending}
         error={suspend.error}
@@ -255,9 +263,11 @@ export default function AdminCustomersPage() {
       <ConfirmDialog
         open={reactivating !== null}
         onOpenChange={(open) => !open && setReactivating(null)}
-        title="Reactivate customer"
-        description={`Restore portal access for ${reactivating?.name ?? reactivating?.email ?? "this customer"}?`}
-        confirmLabel="Reactivate"
+        title={t(locale, "cust.reactivateTitle")}
+        description={t(locale, "cust.reactivateDesc", {
+          who: reactivating?.name ?? reactivating?.email ?? t(locale, "cust.thisCustomer"),
+        })}
+        confirmLabel={t(locale, "cust.reactivate")}
         isPending={reactivate.isPending}
         error={reactivate.error}
         onConfirm={() => reactivating && reactivate.mutate(reactivating.id)}
@@ -270,11 +280,13 @@ export default function AdminCustomersPage() {
 function ApproveDialog({
   customer,
   managers,
+  locale,
   onOpenChange,
   onApproved,
 }: {
   customer: AdminCustomer;
   managers: ManagerSummary[];
+  locale: Locale;
   onOpenChange: (open: boolean) => void;
   onApproved: () => void;
 }) {
@@ -293,7 +305,7 @@ function ApproveDialog({
         body: JSON.stringify({ managerId }),
       }),
     onSuccess: () => {
-      toast.success("Customer approved and manager assigned.");
+      toast.success(t(locale, "cust.toast.approved"));
       onApproved();
     },
   });
@@ -304,28 +316,28 @@ function ApproveDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Approve {customer.name ?? customer.email}</DialogTitle>
-          <DialogDescription>Review onboarding and assign a manager to approve this account.</DialogDescription>
+          <DialogTitle>{t(locale, "cust.approveTitle", { name: customer.name ?? customer.email })}</DialogTitle>
+          <DialogDescription>{t(locale, "cust.approveDesc")}</DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-3 rounded-md border border-border bg-muted/40 p-4 text-sm">
-          {detail.isLoading && <p className="text-muted-foreground">Loading onboarding…</p>}
+          {detail.isLoading && <p className="text-muted-foreground">{t(locale, "cust.loadingOnboarding")}</p>}
           {detail.isError && (
-            <p className="text-muted-foreground">Onboarding details could not be loaded.</p>
+            <p className="text-muted-foreground">{t(locale, "cust.onboardingError")}</p>
           )}
           {onboarding && (
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-              <Field label="Persona">
+              <Field label={t(locale, "cust.col.persona")}>
                 {onboarding.persona ? <StatusBadge status={onboarding.persona} /> : "—"}
               </Field>
-              <Field label="Completed">{onboarding.completed ? "Yes" : "Not yet"}</Field>
-              <Field label="Legal name">{onboarding.legalName ?? "—"}</Field>
-              <Field label="Contact">{onboarding.contactName ?? "—"}</Field>
-              <Field label="Phone">{onboarding.phone ?? "—"}</Field>
-              <Field label="Location">
+              <Field label={t(locale, "cust.f.completed")}>{onboarding.completed ? t(locale, "cust.yes") : t(locale, "cust.notYet")}</Field>
+              <Field label={t(locale, "cust.f.legalName")}>{onboarding.legalName ?? "—"}</Field>
+              <Field label={t(locale, "cust.f.contact")}>{onboarding.contactName ?? "—"}</Field>
+              <Field label={t(locale, "cust.f.phone")}>{onboarding.phone ?? "—"}</Field>
+              <Field label={t(locale, "cust.f.location")}>
                 {[onboarding.city, onboarding.state].filter(Boolean).join(", ") || "—"}
               </Field>
-              <Field label="Notification emails" full>
+              <Field label={t(locale, "cust.f.notificationEmails")} full>
                 {onboarding.notificationEmails.length ? onboarding.notificationEmails.join(", ") : "—"}
               </Field>
             </dl>
@@ -333,39 +345,40 @@ function ApproveDialog({
         </div>
 
         <div className="grid gap-2">
-          <Label htmlFor="manager">Manager</Label>
+          <Label htmlFor="manager">{t(locale, "cust.manager")}</Label>
           <select
             id="manager"
             className="h-10 rounded-md border border-border bg-card px-3 text-sm"
             value={managerId}
             onChange={(event) => setManagerId(event.target.value)}
           >
-            <option value="">Select a manager…</option>
+            <option value="">{t(locale, "cust.selectManager")}</option>
             {managers.map((m) => (
               <option key={m.id} value={m.id}>
-                {(m.name ?? m.email)} — {m.customerCount} customer{m.customerCount === 1 ? "" : "s"}
+                {t(locale, m.customerCount === 1 ? "cust.mgrOptOne" : "cust.mgrOptMany", {
+                  name: m.name ?? m.email,
+                  n: m.customerCount,
+                })}
               </option>
             ))}
           </select>
           {managers.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              No managers exist yet. Create one on the Users page first.
-            </p>
+            <p className="text-xs text-muted-foreground">{t(locale, "cust.noManagers")}</p>
           )}
         </div>
 
         {approve.error !== undefined && approve.error !== null && (
           <p role="alert" className="border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-            {messageForError(approve.error, "The customer could not be approved.")}
+            {messageForError(approve.error, t(locale, "cust.approveError"))}
           </p>
         )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={approve.isPending}>
-            Cancel
+            {t(locale, "common.cancel")}
           </Button>
           <Button onClick={() => approve.mutate()} disabled={approve.isPending || !managerId}>
-            {approve.isPending ? "Approving…" : "Approve & assign"}
+            {approve.isPending ? t(locale, "cust.approving") : t(locale, "cust.approveAssign")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -377,11 +390,13 @@ function ApproveDialog({
 function ReassignDialog({
   customer,
   managers,
+  locale,
   onOpenChange,
   onDone,
 }: {
   customer: AdminCustomer;
   managers: ManagerSummary[];
+  locale: Locale;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
 }) {
@@ -395,7 +410,7 @@ function ReassignDialog({
         body: JSON.stringify({ managerId, reason }),
       }),
     onSuccess: () => {
-      toast.success("Manager reassigned.");
+      toast.success(t(locale, "cust.toast.reassigned"));
       onDone();
     },
   });
@@ -404,48 +419,51 @@ function ReassignDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Reassign manager</DialogTitle>
-          <DialogDescription>Move {customer.name ?? customer.email} to a different manager.</DialogDescription>
+          <DialogTitle>{t(locale, "cust.reassignTitle")}</DialogTitle>
+          <DialogDescription>{t(locale, "cust.reassignDesc", { name: customer.name ?? customer.email })}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2">
-          <Label htmlFor="reassign-manager">Manager</Label>
+          <Label htmlFor="reassign-manager">{t(locale, "cust.manager")}</Label>
           <select
             id="reassign-manager"
             className="h-10 rounded-md border border-border bg-card px-3 text-sm"
             value={managerId}
             onChange={(event) => setManagerId(event.target.value)}
           >
-            <option value="">Select a manager…</option>
+            <option value="">{t(locale, "cust.selectManager")}</option>
             {managers.map((m) => (
               <option key={m.id} value={m.id}>
-                {(m.name ?? m.email)} — {m.customerCount} customer{m.customerCount === 1 ? "" : "s"}
+                {t(locale, m.customerCount === 1 ? "cust.mgrOptOne" : "cust.mgrOptMany", {
+                  name: m.name ?? m.email,
+                  n: m.customerCount,
+                })}
               </option>
             ))}
           </select>
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="reassign-reason">Reason</Label>
+          <Label htmlFor="reassign-reason">{t(locale, "cust.reason")}</Label>
           <Textarea
             id="reassign-reason"
-            placeholder="Why is this customer being reassigned?"
+            placeholder={t(locale, "cust.reasonPlaceholder")}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
           />
         </div>
         {reassign.error !== undefined && reassign.error !== null && (
           <p role="alert" className="border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-            {messageForError(reassign.error, "The manager could not be reassigned.")}
+            {messageForError(reassign.error, t(locale, "cust.reassignError"))}
           </p>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={reassign.isPending}>
-            Cancel
+            {t(locale, "common.cancel")}
           </Button>
           <Button
             onClick={() => reassign.mutate()}
             disabled={reassign.isPending || !managerId || reason.trim().length < 3}
           >
-            {reassign.isPending ? "Saving…" : "Reassign"}
+            {reassign.isPending ? t(locale, "cust.saving") : t(locale, "cust.reassign")}
           </Button>
         </DialogFooter>
       </DialogContent>

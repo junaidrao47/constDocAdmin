@@ -13,6 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api";
+import { t } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 import type { ListQueryResult } from "@/lib/use-list-query";
 import { cn } from "@/lib/utils";
 
@@ -38,8 +40,10 @@ export interface DataTableProps<T> {
   emptyMessage: string;
   /** Row-level buttons. Rendered in a trailing right-aligned column. */
   actions?: (row: T) => ReactNode;
-  /** Singular noun for the footer count, e.g. "quotation". */
+  /** Singular noun for the footer count, e.g. "quotation" (pass it already localized). */
   noun?: string;
+  /** Plural noun for the count and load-error; defaults to `${noun}s`. */
+  nounPlural?: string;
 }
 
 const HIDE_BELOW: Record<NonNullable<Column<unknown>["hideBelow"]>, string> = {
@@ -67,10 +71,13 @@ export function DataTable<T>({
   emptyMessage,
   actions,
   noun = "result",
+  nounPlural,
 }: DataTableProps<T>) {
+  const locale = useLocale();
   const { rows, total, page, totalPages, sort, setSort, setPage, isLoading, isFetching, isError } =
     state;
   const columnCount = columns.length + (actions ? 1 : 0);
+  const plural = nounPlural ?? `${noun}s`;
 
   if (isError) {
     return (
@@ -78,9 +85,11 @@ export function DataTable<T>({
         role="alert"
         className="border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive"
       >
-        <p className="font-semibold">{errorMessage(state.error, `Unable to load ${noun}s.`)}</p>
+        <p className="font-semibold">
+          {errorMessage(state.error, t(locale, "table.loadError", { items: plural }))}
+        </p>
         <Button variant="outline" className="mt-4" onClick={() => state.refetch()}>
-          Try again
+          {t(locale, "table.retry")}
         </Button>
       </div>
     );
@@ -126,7 +135,9 @@ export function DataTable<T>({
                   </TableHead>
                 );
               })}
-              {actions && <TableHead className="text-right">Actions</TableHead>}
+              {actions && (
+                <TableHead className="text-right">{t(locale, "common.actions")}</TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -160,8 +171,7 @@ export function DataTable<T>({
       {totalPages > 1 && (
         <div className="mt-5 flex items-center justify-between gap-3 text-sm text-muted-foreground">
           <span aria-live="polite">
-            {total} {noun}
-            {total === 1 ? "" : "s"}
+            {total === 1 ? `${total} ${noun}` : `${total} ${plural}`}
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -170,7 +180,7 @@ export function DataTable<T>({
               disabled={page <= 1 || isFetching}
               onClick={() => setPage(page - 1)}
             >
-              Previous
+              {t(locale, "table.previous")}
             </Button>
             <span className="px-1">
               {page} / {totalPages}
@@ -181,7 +191,7 @@ export function DataTable<T>({
               disabled={page >= totalPages || isFetching}
               onClick={() => setPage(page + 1)}
             >
-              Next
+              {t(locale, "table.next")}
             </Button>
           </div>
         </div>

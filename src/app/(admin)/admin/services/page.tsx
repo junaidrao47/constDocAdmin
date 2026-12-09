@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm, type Control } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -28,36 +28,50 @@ import { apiRequest, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { messageForError } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { t, type Locale } from "@/lib/messages";
 import { resolveImageUrl } from "@/lib/media";
 import type { Category, Service } from "@/lib/types";
 import { uploadWithProgress } from "@/lib/upload";
 import { useListQuery } from "@/lib/use-list-query";
+import { useLocale } from "@/lib/use-locale";
 
 // react-hook-form's useFieldArray needs object items, so the bullet list is modelled as
-// `{ value }[]` in the form and flattened to `string[]` on submit.
-const includedItemSchema = z.object({ value: z.string().trim().max(200, "Keep it under 200 characters") });
-const processStepSchema = z.object({
-  title: z.string().trim().max(150, "Keep the title short"),
-  description: z.string().trim().max(500, "Keep the description under 500 characters"),
-});
+// `{ value }[]` in the form and flattened to `string[]` on submit. Built per-locale so
+// validation messages render in the active language.
+function makeServiceSchema(locale: Locale) {
+  const includedItemSchema = z.object({
+    value: z.string().trim().max(200, t(locale, "svc.err.includedMax")),
+  });
+  const processStepSchema = z.object({
+    title: z.string().trim().max(150, t(locale, "svc.err.stepTitleMax")),
+    description: z.string().trim().max(500, t(locale, "svc.err.stepDescMax")),
+  });
+  return z.object({
+    categoryId: z.string().uuid(t(locale, "pkg.err.categoryRequired")),
+    nameEn: z
+      .string()
+      .trim()
+      .min(1, t(locale, "pkg.err.nameEnRequired"))
+      .max(150, t(locale, "pkg.err.nameTooLong")),
+    nameEs: z
+      .string()
+      .trim()
+      .min(1, t(locale, "pkg.err.nameEsRequired"))
+      .max(150, t(locale, "pkg.err.nameTooLong")),
+    descriptionEn: z.string().trim().max(2000, t(locale, "pkg.err.descTooLong")),
+    descriptionEs: z.string().trim().max(2000, t(locale, "pkg.err.descTooLong")),
+    whatsIncludedEn: z.array(includedItemSchema).max(20),
+    whatsIncludedEs: z.array(includedItemSchema).max(20),
+    processStepsEn: z.array(processStepSchema).max(12),
+    processStepsEs: z.array(processStepSchema).max(12),
+    basePrice: z
+      .number({ message: t(locale, "svc.err.basePriceNaN") })
+      .min(0, t(locale, "pkg.err.priceNeg"))
+      .max(999999999.99, t(locale, "pkg.err.priceMax")),
+  });
+}
 
-const serviceFormSchema = z.object({
-  categoryId: z.string().uuid("A category is required"),
-  nameEn: z.string().trim().min(1, "English name is required").max(150, "Name is too long"),
-  nameEs: z.string().trim().min(1, "Spanish name is required").max(150, "Name is too long"),
-  descriptionEn: z.string().trim().max(2000, "Description is too long"),
-  descriptionEs: z.string().trim().max(2000, "Description is too long"),
-  whatsIncludedEn: z.array(includedItemSchema).max(20),
-  whatsIncludedEs: z.array(includedItemSchema).max(20),
-  processStepsEn: z.array(processStepSchema).max(12),
-  processStepsEs: z.array(processStepSchema).max(12),
-  basePrice: z
-    .number({ message: "Enter a base price" })
-    .min(0, "Price cannot be negative")
-    .max(999999999.99, "Price is too large"),
-});
-
-type ServiceFormValues = z.infer<typeof serviceFormSchema>;
+type ServiceFormValues = z.infer<ReturnType<typeof makeServiceSchema>>;
 
 const EMPTY_FORM: ServiceFormValues = {
   categoryId: "",
@@ -105,6 +119,8 @@ function cleanSteps(steps: { title: string; description: string }[]) {
 
 export default function AdminServicesPage() {
   const client = useQueryClient();
+  const locale = useLocale();
+  const serviceFormSchema = useMemo(() => makeServiceSchema(locale), [locale]);
   const { session } = useAuth();
   const token = session?.accessToken ?? null;
   const [editing, setEditing] = useState<Service | null>(null);
@@ -157,7 +173,7 @@ export default function AdminServicesPage() {
         : apiRequest<Service>("/admin/services", { method: "POST", body });
     },
     onSuccess: () => {
-      toast.success(editing ? "Service updated." : "Service created.");
+      toast.success(t(locale, editing ? "svc.toast.updated" : "svc.toast.created"));
       closeForm();
       void client.invalidateQueries({ queryKey: ["admin-services"] });
     },
@@ -170,11 +186,11 @@ export default function AdminServicesPage() {
         body: JSON.stringify({ isActive }),
       }),
     onSuccess: (_result, variables) => {
-      toast.success(variables.isActive ? "Service restored." : "Service deactivated.");
+      toast.success(t(locale, variables.isActive ? "svc.toast.restored" : "svc.toast.deactivated"));
       setStatusTarget(null);
       void client.invalidateQueries({ queryKey: ["admin-services"] });
     },
-    onError: (error: unknown) => toast.error(messageForError(error, "Could not update the service.")),
+    onError: (error: unknown) => toast.error(messageForError(error, t(locale, "svc.toast.statusError"))),
   });
 
   // Image upload mirrors packages: available only when editing an existing service (needs an
@@ -224,7 +240,7 @@ export default function AdminServicesPage() {
   const columns: Column<Service>[] = [
     {
       id: "name",
-      header: "Name",
+      header: t(locale, "common.name"),
       cell: (row) => (
         <>
           <p className="font-medium">{row.nameEn ?? row.name}</p>
@@ -237,23 +253,23 @@ export default function AdminServicesPage() {
     },
     {
       id: "category",
-      header: "Category",
+      header: t(locale, "pkg.col.category"),
       cell: (row) => categoryName(row.categoryId),
       hideBelow: "md",
     },
     {
       id: "price",
-      header: "Base price",
+      header: t(locale, "svc.col.basePrice"),
       cell: (row) => formatMoney(row.basePrice),
       sortKey: "basePrice",
       align: "right",
     },
     {
       id: "status",
-      header: "Status",
+      header: t(locale, "common.status"),
       cell: (row) => (
         <Badge variant={row.isActive ? "secondary" : "outline"}>
-          {row.isActive ? "Active" : "Inactive"}
+          {t(locale, row.isActive ? "common.active" : "common.inactive")}
         </Badge>
       ),
     },
@@ -262,21 +278,21 @@ export default function AdminServicesPage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Catalogue"
-        title="Services"
-        description="Compliance services customers can buy. Each belongs to one category and can carry a required-documents checklist."
-        actions={<Button onClick={openCreate}>New service</Button>}
+        eyebrow={t(locale, "cat.eyebrow")}
+        title={t(locale, "nav.admin.services")}
+        description={t(locale, "svc.description")}
+        actions={<Button onClick={openCreate}>{t(locale, "svc.new")}</Button>}
       />
 
       {hasCategories && (
         <div className="mb-5 flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Category</span>
+          <span className="text-sm text-muted-foreground">{t(locale, "pkg.filterCategory")}</span>
           <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="w-56" aria-label="Filter by category">
+            <SelectTrigger className="w-56" aria-label={t(locale, "pkg.filterCategoryAria")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
+              <SelectItem value="all">{t(locale, "pkg.allCategories")}</SelectItem>
               {(categories.data ?? []).map((category) => (
                 <SelectItem key={category.id} value={category.id}>
                   {category.nameEn}
@@ -291,15 +307,16 @@ export default function AdminServicesPage() {
         columns={columns}
         state={list}
         rowKey={(row) => row.id}
-        noun="service"
-        emptyMessage="No services match. Create one to get started."
+        noun={locale === "es" ? "servicio" : "service"}
+        nounPlural={locale === "es" ? "servicios" : "services"}
+        emptyMessage={t(locale, "svc.empty")}
         actions={(row) => (
           <div className="flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="outline" onClick={() => openEdit(row)}>
-              Edit
+              {t(locale, "common.edit")}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setRequirementsFor(row)}>
-              Required documents
+              {t(locale, "svc.requiredDocs")}
             </Button>
             <Button
               size="sm"
@@ -309,7 +326,7 @@ export default function AdminServicesPage() {
                 setStatusTarget(row);
               }}
             >
-              {row.isActive ? "Deactivate" : "Restore"}
+              {t(locale, row.isActive ? "common.deactivate" : "pkg.restore")}
             </Button>
           </div>
         )}
@@ -318,17 +335,17 @@ export default function AdminServicesPage() {
       <FormDialog
         open={showForm}
         onOpenChange={(open) => !open && closeForm()}
-        title={editing ? "Edit service" : "New service"}
-        description="A service belongs to one category. Name it in both languages."
+        title={t(locale, editing ? "svc.formTitleEdit" : "svc.formTitleNew")}
+        description={t(locale, "svc.formDesc")}
         form={form}
         onSubmit={(values) => save.mutate(values)}
-        submitLabel={editing ? "Save changes" : "Create service"}
+        submitLabel={t(locale, editing ? "svc.submitEdit" : "svc.submitNew")}
         isPending={save.isPending}
         error={save.error ?? undefined}
       >
         <div className="grid gap-1.5">
           <label className="text-sm font-medium" htmlFor="service-category">
-            Category
+            {t(locale, "pkg.field.category")}
           </label>
           {hasCategories ? (
             <Controller
@@ -337,7 +354,7 @@ export default function AdminServicesPage() {
               render={({ field }) => (
                 <Select value={field.value || undefined} onValueChange={field.onChange}>
                   <SelectTrigger id="service-category">
-                    <SelectValue placeholder="Select a category" />
+                    <SelectValue placeholder={t(locale, "pkg.selectCategory")} />
                   </SelectTrigger>
                   <SelectContent>
                     {activeCategories.map((category) => (
@@ -351,9 +368,9 @@ export default function AdminServicesPage() {
             />
           ) : (
             <p className="text-sm text-muted-foreground">
-              No categories exist yet.{" "}
+              {t(locale, "pkg.noCategoriesPre")}{" "}
               <Link href="/admin/categories" className="font-medium text-primary underline">
-                Create a category first
+                {t(locale, "pkg.createCategoryFirst")}
               </Link>
               .
             </p>
@@ -368,7 +385,7 @@ export default function AdminServicesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="service-name-en">
-              Name (English)
+              {t(locale, "field.nameEn")}
             </label>
             <Input id="service-name-en" {...form.register("nameEn")} />
             {form.formState.errors.nameEn && (
@@ -377,7 +394,7 @@ export default function AdminServicesPage() {
           </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="service-name-es">
-              Name (Spanish)
+              {t(locale, "field.nameEs")}
             </label>
             <Input id="service-name-es" {...form.register("nameEs")} />
             {form.formState.errors.nameEs && (
@@ -389,33 +406,35 @@ export default function AdminServicesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="service-desc-en">
-              Description (English)
+              {t(locale, "field.descEn")}
             </label>
             <Textarea id="service-desc-en" rows={2} {...form.register("descriptionEn")} />
           </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="service-desc-es">
-              Description (Spanish)
+              {t(locale, "field.descEs")}
             </label>
             <Textarea id="service-desc-es" rows={2} {...form.register("descriptionEs")} />
           </div>
         </div>
 
         <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Card & detail image</span>
+          <span className="text-sm font-medium">{t(locale, "svc.image")}</span>
           {editing ? (
             <div className="rounded-md border border-border p-3">
               {resolveImageUrl(editing.imageUrl) ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={resolveImageUrl(editing.imageUrl)!} alt="" className="mb-3 h-32 w-full rounded object-cover" />
               ) : (
-                <p className="mb-3 text-sm text-muted-foreground">
-                  No image yet. The public card uses the category image until you upload one.
-                </p>
+                <p className="mb-3 text-sm text-muted-foreground">{t(locale, "pkg.imageNone")}</p>
               )}
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex cursor-pointer items-center rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium hover:bg-muted">
-                  {uploadImage.isPending ? "Uploading…" : editing.imageUrl ? "Replace image" : "Upload image"}
+                  {uploadImage.isPending
+                    ? t(locale, "pkg.imageUploading")
+                    : editing.imageUrl
+                      ? t(locale, "pkg.imageReplace")
+                      : t(locale, "pkg.imageUpload")}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -430,46 +449,42 @@ export default function AdminServicesPage() {
                 </label>
                 {editing.imageUrl && (
                   <Button type="button" variant="outline" size="sm" disabled={removeImage.isPending} onClick={() => removeImage.mutate()}>
-                    {removeImage.isPending ? "Removing…" : "Remove"}
+                    {removeImage.isPending ? t(locale, "pkg.imageRemoving") : t(locale, "pkg.imageRemove")}
                   </Button>
                 )}
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">JPG, PNG or WebP, up to 8MB. A 16:9 image looks best.</p>
+              <p className="mt-2 text-xs text-muted-foreground">{t(locale, "pkg.imageHint")}</p>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Save the service first, then edit it to upload an image.</p>
+            <p className="text-sm text-muted-foreground">{t(locale, "svc.imageSaveFirst")}</p>
           )}
         </div>
 
         <div className="grid gap-4 rounded-md border border-border p-4">
           <div>
-            <p className="text-sm font-semibold">What&apos;s included</p>
-            <p className="text-xs text-muted-foreground">
-              Bullet points shown on the public service page — what the customer gets for the price.
-            </p>
+            <p className="text-sm font-semibold">{t(locale, "svc.included.title")}</p>
+            <p className="text-xs text-muted-foreground">{t(locale, "svc.included.desc")}</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <IncludedListField control={form.control} name="whatsIncludedEn" label="English" placeholder="e.g. Document review by a specialist" />
-            <IncludedListField control={form.control} name="whatsIncludedEs" label="Spanish" placeholder="p. ej. Revisión de documentos por un especialista" />
+            <IncludedListField control={form.control} name="whatsIncludedEn" label={t(locale, "svc.en")} placeholder="e.g. Document review by a specialist" locale={locale} />
+            <IncludedListField control={form.control} name="whatsIncludedEs" label={t(locale, "svc.es")} placeholder="p. ej. Revisión de documentos por un especialista" locale={locale} />
           </div>
         </div>
 
         <div className="grid gap-4 rounded-md border border-border p-4">
           <div>
-            <p className="text-sm font-semibold">How it works after you buy</p>
-            <p className="text-xs text-muted-foreground">
-              Numbered steps explaining what happens once the customer purchases this service.
-            </p>
+            <p className="text-sm font-semibold">{t(locale, "svc.process.title")}</p>
+            <p className="text-xs text-muted-foreground">{t(locale, "svc.process.desc")}</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <ProcessStepsField control={form.control} name="processStepsEn" label="English" />
-            <ProcessStepsField control={form.control} name="processStepsEs" label="Spanish" />
+            <ProcessStepsField control={form.control} name="processStepsEn" label={t(locale, "svc.en")} locale={locale} />
+            <ProcessStepsField control={form.control} name="processStepsEs" label={t(locale, "svc.es")} locale={locale} />
           </div>
         </div>
 
         <div className="grid gap-1.5">
           <label className="text-sm font-medium" htmlFor="service-price">
-            Base price (MXN)
+            {t(locale, "svc.basePriceField")}
           </label>
           <Input
             id="service-price"
@@ -499,13 +514,13 @@ export default function AdminServicesPage() {
         <ConfirmDialog
           open
           onOpenChange={(open) => !open && setStatusTarget(null)}
-          title={statusTarget.isActive ? "Deactivate this service?" : "Restore this service?"}
+          title={t(locale, statusTarget.isActive ? "svc.deactivateTitle" : "svc.restoreTitle")}
           description={
             statusTarget.isActive
-              ? `${statusTarget.nameEn ?? statusTarget.name} will be hidden from the catalogue and the calculator.`
-              : `${statusTarget.nameEn ?? statusTarget.name} will be available again.`
+              ? t(locale, "svc.deactivateDesc", { name: statusTarget.nameEn ?? statusTarget.name })
+              : t(locale, "svc.restoreDesc", { name: statusTarget.nameEn ?? statusTarget.name })
           }
-          confirmLabel={statusTarget.isActive ? "Deactivate" : "Restore"}
+          confirmLabel={t(locale, statusTarget.isActive ? "common.deactivate" : "pkg.restore")}
           variant={statusTarget.isActive ? "destructive" : "default"}
           isPending={setStatus.isPending}
           error={setStatus.error ?? undefined}
@@ -522,11 +537,13 @@ function IncludedListField({
   name,
   label,
   placeholder,
+  locale,
 }: {
   control: Control<ServiceFormValues>;
   name: "whatsIncludedEn" | "whatsIncludedEs";
   label: string;
   placeholder: string;
+  locale: Locale;
 }) {
   const { fields, append, remove } = useFieldArray({ control, name });
   return (
@@ -544,7 +561,7 @@ function IncludedListField({
             variant="ghost"
             size="icon"
             className="h-9 w-9 shrink-0"
-            aria-label="Remove item"
+            aria-label={t(locale, "svc.removeItem")}
             onClick={() => remove(index)}
           >
             <X size={15} />
@@ -552,7 +569,7 @@ function IncludedListField({
         </div>
       ))}
       <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => append({ value: "" })}>
-        <Plus size={14} className="mr-1" /> Add item
+        <Plus size={14} className="mr-1" /> {t(locale, "svc.addItem")}
       </Button>
     </div>
   );
@@ -563,10 +580,12 @@ function ProcessStepsField({
   control,
   name,
   label,
+  locale,
 }: {
   control: Control<ServiceFormValues>;
   name: "processStepsEn" | "processStepsEs";
   label: string;
+  locale: Locale;
 }) {
   const { fields, append, remove } = useFieldArray({ control, name });
   return (
@@ -581,14 +600,14 @@ function ProcessStepsField({
             <Controller
               control={control}
               name={`${name}.${index}.title` as const}
-              render={({ field: f }) => <Input {...f} placeholder="Step title (e.g. You purchase)" />}
+              render={({ field: f }) => <Input {...f} placeholder={t(locale, "svc.stepTitlePh")} />}
             />
             <Button
               type="button"
               variant="ghost"
               size="icon"
               className="h-9 w-9 shrink-0"
-              aria-label="Remove step"
+              aria-label={t(locale, "svc.removeStep")}
               onClick={() => remove(index)}
             >
               <X size={15} />
@@ -597,12 +616,12 @@ function ProcessStepsField({
           <Controller
             control={control}
             name={`${name}.${index}.description` as const}
-            render={({ field: f }) => <Textarea rows={2} {...f} placeholder="What happens in this step" />}
+            render={({ field: f }) => <Textarea rows={2} {...f} placeholder={t(locale, "svc.stepDescPh")} />}
           />
         </div>
       ))}
       <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => append({ title: "", description: "" })}>
-        <Plus size={14} className="mr-1" /> Add step
+        <Plus size={14} className="mr-1" /> {t(locale, "svc.addStep")}
       </Button>
     </div>
   );

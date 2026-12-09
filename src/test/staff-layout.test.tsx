@@ -1,10 +1,17 @@
 import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import StaffLayout from "@/app/(staff)/layout";
 
 const replace = vi.fn();
 const { useAuth } = vi.hoisted(() => ({ useAuth: vi.fn() }));
+
+// The shell's LocaleToggle calls useQueryClient, so mirror the app's root QueryClientProvider.
+function renderStaff(ui: React.ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/documents",
@@ -21,7 +28,7 @@ describe("staff route protection", () => {
 
   it("redirects unauthenticated users to login", () => {
     useAuth.mockReturnValue({ session: null, isLoading: false, logout: vi.fn() });
-    render(
+    renderStaff(
       <StaffLayout>
         <p>Private content</p>
       </StaffLayout>,
@@ -37,7 +44,7 @@ describe("staff route protection", () => {
       isLoading: false,
       logout: vi.fn(),
     });
-    render(
+    renderStaff(
       <StaffLayout>
         <p>Private content</p>
       </StaffLayout>,
@@ -53,7 +60,7 @@ describe("staff route protection", () => {
       isLoading: false,
       logout: vi.fn(),
     });
-    render(
+    renderStaff(
       <StaffLayout>
         <p>Private content</p>
       </StaffLayout>,

@@ -1,3 +1,4 @@
+import { acceptLanguage, readClientLocale } from "./locale";
 import type { ApiEnvelope, ApiErrorShape } from "./types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
@@ -110,6 +111,11 @@ export async function apiRequest<T>(
   const accessToken = tokenStore?.getAccessToken();
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
+  // Localize DB-managed content (service/package/category names, status labels) to the
+  // active UI locale. The LocaleToggle invalidates queries on switch so this refetches.
+  if (!headers.has("Accept-Language")) {
+    headers.set("Accept-Language", acceptLanguage(readClientLocale()));
+  }
   if (accessToken) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }

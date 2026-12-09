@@ -18,6 +18,7 @@ import { apiRequest } from "@/lib/api";
 import { useStatusContract } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
+import { t, tOptional, type MessageKey } from "@/lib/messages";
 import type {
   DocumentRecord,
   Requirement,
@@ -25,9 +26,11 @@ import type {
   UserList,
 } from "@/lib/types";
 import { useListQuery } from "@/lib/use-list-query";
+import { useLocale } from "@/lib/use-locale";
 
 export default function AdminDocumentsPage() {
   const { session } = useAuth();
+  const locale = useLocale();
   const role = session?.user.role ?? "admin";
   const token = session?.accessToken ?? null;
 
@@ -79,7 +82,7 @@ export default function AdminDocumentsPage() {
   const columns: Column<DocumentRecord>[] = [
     {
       id: "customer",
-      header: "Customer",
+      header: t(locale, "quote.col.customer"),
       cell: (row) => {
         const customer = customerMap.get(row.customerId);
         return customer ? (
@@ -89,32 +92,32 @@ export default function AdminDocumentsPage() {
           </>
         ) : (
           <span className="text-muted-foreground">
-            {customers.isLoading ? "Loading…" : "Unknown customer"}
+            {customers.isLoading ? t(locale, "common.loading") : t(locale, "doc.unknownCustomer")}
           </span>
         );
       },
     },
     {
       id: "service",
-      header: "Service",
+      header: t(locale, "doc.col.service"),
       cell: (row) => (row.serviceId ? (serviceMap.get(row.serviceId) ?? "—") : "—"),
       hideBelow: "md",
     },
     {
       id: "requirement",
-      header: "Requirement",
+      header: t(locale, "doc.col.requirement"),
       cell: (row) =>
         row.requirementId ? (requirementMap.get(row.requirementId) ?? row.fileName) : row.fileName,
       hideBelow: "lg",
     },
     {
       id: "status",
-      header: "Status",
+      header: t(locale, "common.status"),
       cell: (row) => <StatusBadge status={row.status} />,
     },
     {
       id: "updated",
-      header: "Updated",
+      header: t(locale, "doc.col.updated"),
       cell: (row) => formatDate(row.updatedAt),
       hideBelow: "md",
     },
@@ -123,36 +126,37 @@ export default function AdminDocumentsPage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Review queue"
-        title="Documents"
-        description="Review customer submissions, record decisions, and upload the approved official file."
+        eyebrow={t(locale, "doc.eyebrow")}
+        title={t(locale, "doc.title")}
+        description={t(locale, "doc.description")}
       />
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Status</span>
+          <span className="text-sm text-muted-foreground">{t(locale, "common.status")}</span>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-48" aria-label="Filter by status">
+            <SelectTrigger className="w-48" aria-label={t(locale, "quote.filterByStatus")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="all">{t(locale, "quote.allStatuses")}</SelectItem>
               {(contract.data?.statuses ?? []).map((status) => (
                 <SelectItem key={status.value} value={status.value}>
-                  {status.value.replaceAll("_", " ")}
+                  {tOptional(locale, `status.${status.value}` as MessageKey) ??
+                    status.value.replaceAll("_", " ")}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Customer</span>
+          <span className="text-sm text-muted-foreground">{t(locale, "quote.col.customer")}</span>
           <Select value={customerFilter} onValueChange={setCustomerFilter}>
-            <SelectTrigger className="w-56" aria-label="Filter by customer">
+            <SelectTrigger className="w-56" aria-label={t(locale, "doc.filterByCustomer")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All customers</SelectItem>
+              <SelectItem value="all">{t(locale, "doc.allCustomers")}</SelectItem>
               {(customers.data?.items ?? []).map((customer) => (
                 <SelectItem key={customer.id} value={customer.id}>
                   {customer.name ?? customer.email}
@@ -167,11 +171,12 @@ export default function AdminDocumentsPage() {
         columns={columns}
         state={list}
         rowKey={(row) => row.id}
-        noun="document"
-        emptyMessage="No documents match these filters."
+        noun={locale === "es" ? "documento" : "document"}
+        nounPlural={locale === "es" ? "documentos" : "documents"}
+        emptyMessage={t(locale, "doc.empty")}
         actions={(row) => (
           <Button size="sm" variant="outline" onClick={() => setSelected(row)}>
-            Review
+            {t(locale, "doc.review")}
           </Button>
         )}
       />
@@ -181,7 +186,7 @@ export default function AdminDocumentsPage() {
           // Re-read from the (refetched) list so the drawer reflects a status change
           // without being reopened; fall back to the captured row if it paged out.
           document={list.rows.find((row) => row.id === selected.id) ?? selected}
-          customerLabel={customerMap.get(selected.customerId)?.name ?? "Unknown customer"}
+          customerLabel={customerMap.get(selected.customerId)?.name ?? t(locale, "doc.unknownCustomer")}
           serviceLabel={selected.serviceId ? (serviceMap.get(selected.serviceId) ?? "—") : "—"}
           role={role}
           token={token}

@@ -15,22 +15,26 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney } from "@/lib/format";
+import { t, type MessageKey } from "@/lib/messages";
 import type { AnalyticsOverview } from "@/lib/types";
+import { useLocale } from "@/lib/use-locale";
 
 function count(rows: { status?: string; count: number }[], status?: string): number {
   if (!status) return rows.reduce((total, row) => total + row.count, 0);
   return rows.find((row) => row.status === status)?.count ?? 0;
 }
 
-const QUICK_LINKS = [
-  { href: "/admin/customers", label: "Customers", icon: Users, hint: "Approvals, personas, manager assignment" },
-  { href: "/admin/documents", label: "Documents", icon: FileText, hint: "Oversight across every phase" },
-  { href: "/admin/quotations", label: "Quotations", icon: Receipt, hint: "Funnel from draft to converted" },
-  { href: "/admin/calculator", label: "Calculator & pricing", icon: Calculator, hint: "Rules behind the public quote" },
-];
+const QUICK_LINKS: { href: string; labelKey: MessageKey; icon: typeof Users; hintKey: MessageKey }[] =
+  [
+    { href: "/admin/customers", labelKey: "nav.admin.customers", icon: Users, hintKey: "dash.ql.customers.hint" },
+    { href: "/admin/documents", labelKey: "nav.admin.documents", icon: FileText, hintKey: "dash.ql.documents.hint" },
+    { href: "/admin/quotations", labelKey: "nav.admin.quotations", icon: Receipt, hintKey: "dash.ql.quotations.hint" },
+    { href: "/admin/calculator", labelKey: "nav.admin.calculator", icon: Calculator, hintKey: "dash.ql.calculator.hint" },
+  ];
 
 export default function AdminDashboardPage() {
   const { session } = useAuth();
+  const locale = useLocale();
 
   // Reuses the real overview endpoint (last 30 days by default). The bare /admin/analytics
   // is a stub — never read it. Subscriptions are intentionally absent (that endpoint is a stub too).
@@ -42,22 +46,23 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="p-5 sm:p-8">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Administrator workspace</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">Platform control center</h1>
+      <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
+        {t(locale, "dash.eyebrow")}
+      </p>
+      <h1 className="mt-2 text-3xl font-semibold tracking-tight">{t(locale, "dash.title")}</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-        Welcome, {session?.user.name ?? session?.user.email}. A snapshot of the last 30 days —
-        open{" "}
+        {t(locale, "dash.welcome", { name: session?.user.name ?? session?.user.email ?? "" })}{" "}
         <Link href="/admin/analytics" className="font-medium text-primary underline">
-          Analytics
+          {t(locale, "nav.admin.analytics")}
         </Link>{" "}
-        for charts and a custom date range.
+        {t(locale, "dash.welcomeTail")}
       </p>
 
       {query.isError && (
         <div role="alert" className="mt-8 border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive">
-          <p className="font-semibold">{errorMessage(query.error, "Unable to load the dashboard.")}</p>
+          <p className="font-semibold">{errorMessage(query.error, t(locale, "dash.loadError"))}</p>
           <Button variant="outline" className="mt-4" onClick={() => void query.refetch()}>
-            Try again
+            {t(locale, "table.retry")}
           </Button>
         </div>
       )}
@@ -68,22 +73,22 @@ export default function AdminDashboardPage() {
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 w-full" />)
         ) : (
           <>
-            <Kpi label="Revenue (paid, 30 days)" value={formatMoney(data.revenue.total, data.revenue.currency)} />
+            <Kpi label={t(locale, "dash.kpi.revenue")} value={formatMoney(data.revenue.total, data.revenue.currency)} />
             <Kpi
-              label="Customers"
+              label={t(locale, "dash.kpi.customers")}
               value={String(count(data.customersByStatus))}
-              sub={`${count(data.customersByStatus, "approved")} approved`}
+              sub={t(locale, "dash.kpi.approved", { n: count(data.customersByStatus, "approved") })}
             />
             <Kpi
-              label="Pending approvals"
+              label={t(locale, "dash.kpi.pendingApprovals")}
               value={String(count(data.customersByStatus, "pending_approval"))}
-              sub="Awaiting admin review"
+              sub={t(locale, "dash.kpi.awaitingReview")}
               emphasize={count(data.customersByStatus, "pending_approval") > 0}
             />
             <Kpi
-              label="Documents in review"
+              label={t(locale, "dash.kpi.docsInReview")}
               value={String(count(data.documentsByStatus, "under_review") + count(data.documentsByStatus, "pending"))}
-              sub={`${count(data.documentsByStatus)} total tracked`}
+              sub={t(locale, "dash.kpi.totalTracked", { n: count(data.documentsByStatus) })}
             />
           </>
         )}
@@ -93,20 +98,20 @@ export default function AdminDashboardPage() {
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Managers — documents waiting</CardTitle>
+            <CardTitle className="text-base">{t(locale, "dash.managersWaiting")}</CardTitle>
           </CardHeader>
           <CardContent>
             {query.isLoading || !data ? (
               <Skeleton className="h-24 w-full" />
             ) : data.documentsWaitingPerManager.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No documents are waiting on a manager right now.</p>
+              <p className="text-sm text-muted-foreground">{t(locale, "dash.noManagerWaiting")}</p>
             ) : (
               <ul className="divide-y divide-border">
                 {data.documentsWaitingPerManager.map((row) => (
                   <li key={row.managerId} className="flex items-center justify-between py-2 text-sm">
                     <span className="truncate">{row.managerEmail}</span>
                     <span className="ml-3 shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium tabular-nums">
-                      {row.waiting} waiting
+                      {t(locale, "dash.waiting", { n: row.waiting })}
                     </span>
                   </li>
                 ))}
@@ -117,7 +122,7 @@ export default function AdminDashboardPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">New customers (30 days)</CardTitle>
+            <CardTitle className="text-base">{t(locale, "dash.newCustomers")}</CardTitle>
           </CardHeader>
           <CardContent>
             {query.isLoading || !data ? (
@@ -126,7 +131,9 @@ export default function AdminDashboardPage() {
               <>
                 <p className="text-3xl font-semibold tabular-nums">{count(data.registrationsOverTime)}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Registrations in range. Suspended: {count(data.customersByStatus, "suspended")}.
+                  {t(locale, "dash.registrationsInRange", {
+                    n: count(data.customersByStatus, "suspended"),
+                  })}
                 </p>
               </>
             )}
@@ -136,7 +143,7 @@ export default function AdminDashboardPage() {
 
       {/* Quick links */}
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {QUICK_LINKS.map(({ href, label, icon: Icon, hint }) => (
+        {QUICK_LINKS.map(({ href, labelKey, icon: Icon, hintKey }) => (
           <Link
             key={href}
             href={href}
@@ -146,8 +153,8 @@ export default function AdminDashboardPage() {
               <Icon className="text-primary" />
               <ArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
             </div>
-            <h2 className="mt-4 font-semibold">{label}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
+            <h2 className="mt-4 font-semibold">{t(locale, labelKey)}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{t(locale, hintKey)}</p>
           </Link>
         ))}
       </div>

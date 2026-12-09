@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api";
+import { t } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -50,6 +52,7 @@ export function ConfirmDialog({
   error,
   children,
 }: ConfirmDialogProps) {
+  const locale = useLocale();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -63,13 +66,13 @@ export function ConfirmDialog({
             role="alert"
             className="border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
           >
-            {errorMessage(error, "The action could not be completed.")}
+            {errorMessage(error, t(locale, "confirm.failed"))}
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={isPending}>{t(locale, "common.cancel")}</AlertDialogCancel>
           <Button variant={variant} disabled={isPending} onClick={onConfirm}>
-            {isPending ? "Working..." : confirmLabel}
+            {isPending ? t(locale, "confirm.working") : confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

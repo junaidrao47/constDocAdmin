@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -26,8 +26,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiRequest, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney } from "@/lib/format";
+import { t, type Locale } from "@/lib/messages";
 import type { Category, Package, Service } from "@/lib/types";
 import { useListQuery } from "@/lib/use-list-query";
+import { useLocale } from "@/lib/use-locale";
 import { uploadWithProgress } from "@/lib/upload";
 
 // The API serves package images at `/api/public/catalog/images/...` on the API origin (local
@@ -46,32 +48,46 @@ function resolveImageUrl(url?: string | null): string | null {
 // Mirrors the server's PackageSchema bounds so a bad value is caught before the round
 // trip; the server still validates, and its field errors land inline via FormDialog.
 // isActive is deliberately absent — retiring is the separate Deactivate action.
-const packageFormSchema = z.object({
-  categoryId: z.string().uuid("A category is required"),
-  nameEn: z.string().trim().min(1, "English name is required").max(150, "Name is too long"),
-  nameEs: z.string().trim().min(1, "Spanish name is required").max(150, "Name is too long"),
-  type: z.string().trim().min(1, "Type is required").max(50, "Type is too long"),
-  price: z
-    .number({ message: "Enter a price" })
-    .min(0, "Price cannot be negative")
-    .max(999999999.99, "Price is too large"),
-  durationDays: z
-    .number({ message: "Enter a duration" })
-    .int("Duration must be a whole number")
-    .min(1, "Duration must be at least 1 day")
-    .max(3650, "Duration cannot exceed 3650 days"),
-  descriptionEn: z.string().trim().max(2000, "Description is too long"),
-  descriptionEs: z.string().trim().max(2000, "Description is too long"),
-  sortOrder: z
-    .number({ message: "Enter a sort order" })
-    .int("Sort order must be a whole number")
-    .min(0, "Sort order cannot be negative")
-    .max(100000, "Sort order is too large"),
-  isFeatured: z.boolean(),
-  serviceIds: z.array(z.string().uuid()).max(100, "Too many services selected"),
-});
+function makePackageSchema(locale: Locale) {
+  return z.object({
+    categoryId: z.string().uuid(t(locale, "pkg.err.categoryRequired")),
+    nameEn: z
+      .string()
+      .trim()
+      .min(1, t(locale, "pkg.err.nameEnRequired"))
+      .max(150, t(locale, "pkg.err.nameTooLong")),
+    nameEs: z
+      .string()
+      .trim()
+      .min(1, t(locale, "pkg.err.nameEsRequired"))
+      .max(150, t(locale, "pkg.err.nameTooLong")),
+    type: z
+      .string()
+      .trim()
+      .min(1, t(locale, "pkg.err.typeRequired"))
+      .max(50, t(locale, "pkg.err.typeTooLong")),
+    price: z
+      .number({ message: t(locale, "pkg.err.priceNaN") })
+      .min(0, t(locale, "pkg.err.priceNeg"))
+      .max(999999999.99, t(locale, "pkg.err.priceMax")),
+    durationDays: z
+      .number({ message: t(locale, "pkg.err.durationNaN") })
+      .int(t(locale, "pkg.err.durationInt"))
+      .min(1, t(locale, "pkg.err.durationMin"))
+      .max(3650, t(locale, "pkg.err.durationMax")),
+    descriptionEn: z.string().trim().max(2000, t(locale, "pkg.err.descTooLong")),
+    descriptionEs: z.string().trim().max(2000, t(locale, "pkg.err.descTooLong")),
+    sortOrder: z
+      .number({ message: t(locale, "pkg.err.sortNaN") })
+      .int(t(locale, "pkg.err.sortInt"))
+      .min(0, t(locale, "pkg.err.sortNeg"))
+      .max(100000, t(locale, "pkg.err.sortMax")),
+    isFeatured: z.boolean(),
+    serviceIds: z.array(z.string().uuid()).max(100, t(locale, "pkg.err.serviceMax")),
+  });
+}
 
-type PackageFormValues = z.infer<typeof packageFormSchema>;
+type PackageFormValues = z.infer<ReturnType<typeof makePackageSchema>>;
 
 const EMPTY_FORM: PackageFormValues = {
   categoryId: "",
@@ -109,6 +125,8 @@ function nullIfBlank(value: string): string | null {
 
 export default function AdminPackagesPage() {
   const client = useQueryClient();
+  const locale = useLocale();
+  const packageFormSchema = useMemo(() => makePackageSchema(locale), [locale]);
   const { session } = useAuth();
   const token = session?.accessToken ?? null;
   const [editing, setEditing] = useState<Package | null>(null);
@@ -171,7 +189,7 @@ export default function AdminPackagesPage() {
         : apiRequest<Package>("/admin/packages", { method: "POST", body });
     },
     onSuccess: () => {
-      toast.success(editing ? "Package updated." : "Package created.");
+      toast.success(t(locale, editing ? "pkg.toast.updated" : "pkg.toast.created"));
       closeForm();
       void client.invalidateQueries({ queryKey: ["admin-packages"] });
     },
@@ -185,7 +203,7 @@ export default function AdminPackagesPage() {
         body: JSON.stringify({ isActive }),
       }),
     onSuccess: (_result, variables) => {
-      toast.success(variables.isActive ? "Package restored." : "Package retired.");
+      toast.success(t(locale, variables.isActive ? "pkg.toast.restored" : "pkg.toast.retired"));
       setStatusTarget(null);
       void client.invalidateQueries({ queryKey: ["admin-packages"] });
     },
@@ -194,7 +212,7 @@ export default function AdminPackagesPage() {
   const remove = useMutation({
     mutationFn: (pkg: Package) => apiRequest(`/admin/packages/${pkg.id}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("Package deleted.");
+      toast.success(t(locale, "pkg.toast.deleted"));
       setDeleteTarget(null);
       void client.invalidateQueries({ queryKey: ["admin-packages"] });
     },
@@ -213,22 +231,22 @@ export default function AdminPackagesPage() {
         token,
       }),
     onSuccess: (updated) => {
-      toast.success("Image updated.");
+      toast.success(t(locale, "pkg.toast.imageUpdated"));
       setEditing(updated);
       void client.invalidateQueries({ queryKey: ["admin-packages"] });
     },
-    onError: (error) => toast.error(errorMessage(error, "Could not upload the image.")),
+    onError: (error) => toast.error(errorMessage(error, t(locale, "pkg.toast.imageUploadError"))),
   });
 
   const removeImage = useMutation({
     mutationFn: () =>
       apiRequest<Package>(`/admin/packages/${editing!.id}/image`, { method: "DELETE" }),
     onSuccess: (updated) => {
-      toast.success("Image removed.");
+      toast.success(t(locale, "pkg.toast.imageRemoved"));
       setEditing(updated);
       void client.invalidateQueries({ queryKey: ["admin-packages"] });
     },
-    onError: (error) => toast.error(errorMessage(error, "Could not remove the image.")),
+    onError: (error) => toast.error(errorMessage(error, t(locale, "pkg.toast.imageRemoveError"))),
   });
 
   function openCreate() {
@@ -254,7 +272,7 @@ export default function AdminPackagesPage() {
   const columns: Column<Package>[] = [
     {
       id: "name",
-      header: "Name",
+      header: t(locale, "common.name"),
       cell: (row) => (
         <>
           <p className="font-medium">{row.nameEn ?? row.name}</p>
@@ -267,36 +285,36 @@ export default function AdminPackagesPage() {
     },
     {
       id: "category",
-      header: "Category",
+      header: t(locale, "pkg.col.category"),
       cell: (row) => categoryName(row.categoryId),
       hideBelow: "md",
     },
-    { id: "type", header: "Type", cell: (row) => row.type, hideBelow: "md" },
+    { id: "type", header: t(locale, "pkg.col.type"), cell: (row) => row.type, hideBelow: "md" },
     {
       id: "price",
-      header: "Price",
+      header: t(locale, "pkg.col.price"),
       cell: (row) => formatMoney(row.price),
       sortKey: "price",
       align: "right",
     },
     {
       id: "duration",
-      header: "Duration",
-      cell: (row) => `${row.durationDays} days`,
+      header: t(locale, "pkg.col.duration"),
+      cell: (row) => t(locale, "pkg.durationCell", { n: row.durationDays }),
       hideBelow: "lg",
     },
     {
       id: "status",
-      header: "Status",
+      header: t(locale, "common.status"),
       cell: (row) => (
         <Badge variant={row.isActive ? "secondary" : "outline"}>
-          {row.isActive ? "Active" : "Retired"}
+          {t(locale, row.isActive ? "common.active" : "pkg.retired")}
         </Badge>
       ),
     },
     {
       id: "services",
-      header: "Services",
+      header: t(locale, "pkg.col.services"),
       cell: (row) => row.services.length,
       align: "right",
       hideBelow: "lg",
@@ -306,21 +324,21 @@ export default function AdminPackagesPage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Catalogue"
-        title="Package management"
-        description="Create and price the subscription packages customers can choose from."
-        actions={<Button onClick={openCreate}>New package</Button>}
+        eyebrow={t(locale, "cat.eyebrow")}
+        title={t(locale, "pkg.title")}
+        description={t(locale, "pkg.description")}
+        actions={<Button onClick={openCreate}>{t(locale, "pkg.new")}</Button>}
       />
 
       {hasCategories && (
         <div className="mb-5 flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Category</span>
+          <span className="text-sm text-muted-foreground">{t(locale, "pkg.filterCategory")}</span>
           <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="w-56" aria-label="Filter by category">
+            <SelectTrigger className="w-56" aria-label={t(locale, "pkg.filterCategoryAria")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
+              <SelectItem value="all">{t(locale, "pkg.allCategories")}</SelectItem>
               {(categories.data ?? []).map((category) => (
                 <SelectItem key={category.id} value={category.id}>
                   {category.nameEn}
@@ -335,12 +353,13 @@ export default function AdminPackagesPage() {
         columns={columns}
         state={list}
         rowKey={(row) => row.id}
-        noun="package"
-        emptyMessage="No packages have been created yet."
+        noun={locale === "es" ? "paquete" : "package"}
+        nounPlural={locale === "es" ? "paquetes" : "packages"}
+        emptyMessage={t(locale, "pkg.empty")}
         actions={(row) => (
           <div className="flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="outline" onClick={() => openEdit(row)}>
-              Edit
+              {t(locale, "common.edit")}
             </Button>
             <Button
               size="sm"
@@ -350,7 +369,7 @@ export default function AdminPackagesPage() {
                 setStatusTarget(row);
               }}
             >
-              {row.isActive ? "Deactivate" : "Restore"}
+              {t(locale, row.isActive ? "common.deactivate" : "pkg.restore")}
             </Button>
             <Button
               size="sm"
@@ -360,7 +379,7 @@ export default function AdminPackagesPage() {
                 setDeleteTarget(row);
               }}
             >
-              Delete
+              {t(locale, "common.delete")}
             </Button>
           </div>
         )}
@@ -369,17 +388,17 @@ export default function AdminPackagesPage() {
       <FormDialog
         open={showForm}
         onOpenChange={(open) => !open && closeForm()}
-        title={editing ? "Edit package" : "New package"}
-        description="Category, services, pricing and visibility for a subscription package."
+        title={t(locale, editing ? "pkg.formTitleEdit" : "pkg.formTitleNew")}
+        description={t(locale, "pkg.formDesc")}
         form={form}
         onSubmit={(values) => save.mutate(values)}
-        submitLabel={editing ? "Save changes" : "Create package"}
+        submitLabel={t(locale, editing ? "pkg.submitEdit" : "pkg.submitNew")}
         isPending={save.isPending}
         error={save.error ?? undefined}
       >
         <div className="grid gap-1.5">
           <label className="text-sm font-medium" htmlFor="package-category">
-            Category
+            {t(locale, "pkg.field.category")}
           </label>
           {hasCategories ? (
             <Controller
@@ -388,7 +407,7 @@ export default function AdminPackagesPage() {
               render={({ field }) => (
                 <Select value={field.value || undefined} onValueChange={field.onChange}>
                   <SelectTrigger id="package-category">
-                    <SelectValue placeholder="Select a category" />
+                    <SelectValue placeholder={t(locale, "pkg.selectCategory")} />
                   </SelectTrigger>
                   <SelectContent>
                     {activeCategories.map((category) => (
@@ -402,9 +421,9 @@ export default function AdminPackagesPage() {
             />
           ) : (
             <p className="text-sm text-muted-foreground">
-              No categories exist yet.{" "}
+              {t(locale, "pkg.noCategoriesPre")}{" "}
               <Link href="/admin/categories" className="font-medium text-primary underline">
-                Create a category first
+                {t(locale, "pkg.createCategoryFirst")}
               </Link>
               .
             </p>
@@ -419,7 +438,7 @@ export default function AdminPackagesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="package-name-en">
-              Name (English)
+              {t(locale, "field.nameEn")}
             </label>
             <Input id="package-name-en" {...form.register("nameEn")} />
             {form.formState.errors.nameEn && (
@@ -428,7 +447,7 @@ export default function AdminPackagesPage() {
           </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="package-name-es">
-              Name (Spanish)
+              {t(locale, "field.nameEs")}
             </label>
             <Input id="package-name-es" {...form.register("nameEs")} />
             {form.formState.errors.nameEs && (
@@ -439,9 +458,9 @@ export default function AdminPackagesPage() {
 
         <div className="grid gap-1.5">
           <label className="text-sm font-medium" htmlFor="package-type">
-            Type
+            {t(locale, "pkg.field.type")}
           </label>
-          <Input id="package-type" placeholder="e.g. standard, premium" {...form.register("type")} />
+          <Input id="package-type" placeholder={t(locale, "pkg.typePlaceholder")} {...form.register("type")} />
           {form.formState.errors.type && (
             <span className="text-xs text-destructive">{form.formState.errors.type.message}</span>
           )}
@@ -450,7 +469,7 @@ export default function AdminPackagesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="package-price">
-              Price (MXN)
+              {t(locale, "pkg.field.price")}
             </label>
             <Input
               id="package-price"
@@ -465,7 +484,7 @@ export default function AdminPackagesPage() {
           </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="package-duration">
-              Duration (days)
+              {t(locale, "pkg.field.duration")}
             </label>
             <Input
               id="package-duration"
@@ -485,33 +504,33 @@ export default function AdminPackagesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="package-desc-en">
-              Description (English)
+              {t(locale, "field.descEn")}
             </label>
             <Textarea id="package-desc-en" rows={2} {...form.register("descriptionEn")} />
           </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="package-desc-es">
-              Description (Spanish)
+              {t(locale, "field.descEs")}
             </label>
             <Textarea id="package-desc-es" rows={2} {...form.register("descriptionEs")} />
           </div>
         </div>
 
         <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Services</span>
+          <span className="text-sm font-medium">{t(locale, "pkg.field.services")}</span>
           <Controller
             control={form.control}
             name="serviceIds"
             render={({ field }) => (
               <div className="max-h-44 overflow-y-auto rounded-md border border-border p-3">
                 {services.isLoading && (
-                  <p className="text-sm text-muted-foreground">Loading services…</p>
+                  <p className="text-sm text-muted-foreground">{t(locale, "pkg.servicesLoading")}</p>
                 )}
                 {services.isError && (
-                  <p className="text-sm text-destructive">Could not load services.</p>
+                  <p className="text-sm text-destructive">{t(locale, "pkg.servicesError")}</p>
                 )}
                 {services.data && services.data.length === 0 && (
-                  <p className="text-sm text-muted-foreground">No active services to attach.</p>
+                  <p className="text-sm text-muted-foreground">{t(locale, "pkg.servicesEmpty")}</p>
                 )}
                 <div className="grid gap-2">
                   {services.data?.map((service) => {
@@ -549,7 +568,7 @@ export default function AdminPackagesPage() {
         </div>
 
         <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Marketing image</span>
+          <span className="text-sm font-medium">{t(locale, "pkg.image")}</span>
           {editing ? (
             <div className="rounded-md border border-border p-3">
               {resolveImageUrl(editing.imageUrl) ? (
@@ -560,17 +579,15 @@ export default function AdminPackagesPage() {
                   className="mb-3 h-32 w-full rounded object-cover"
                 />
               ) : (
-                <p className="mb-3 text-sm text-muted-foreground">
-                  No image yet. The public card uses the category image until you upload one.
-                </p>
+                <p className="mb-3 text-sm text-muted-foreground">{t(locale, "pkg.imageNone")}</p>
               )}
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex cursor-pointer items-center rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium hover:bg-muted">
                   {uploadImage.isPending
-                    ? "Uploading…"
+                    ? t(locale, "pkg.imageUploading")
                     : editing.imageUrl
-                      ? "Replace image"
-                      : "Upload image"}
+                      ? t(locale, "pkg.imageReplace")
+                      : t(locale, "pkg.imageUpload")}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -591,25 +608,21 @@ export default function AdminPackagesPage() {
                     disabled={removeImage.isPending}
                     onClick={() => removeImage.mutate()}
                   >
-                    {removeImage.isPending ? "Removing…" : "Remove"}
+                    {removeImage.isPending ? t(locale, "pkg.imageRemoving") : t(locale, "pkg.imageRemove")}
                   </Button>
                 )}
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                JPG, PNG or WebP, up to 8MB. A 16:9 image looks best.
-              </p>
+              <p className="mt-2 text-xs text-muted-foreground">{t(locale, "pkg.imageHint")}</p>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Save the package first, then edit it to upload an image.
-            </p>
+            <p className="text-sm text-muted-foreground">{t(locale, "pkg.imageSaveFirst")}</p>
           )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="package-sort">
-              Sort order
+              {t(locale, "field.sortOrder")}
             </label>
             <Input
               id="package-sort"
@@ -638,7 +651,7 @@ export default function AdminPackagesPage() {
                     checked={field.value}
                     onCheckedChange={(next) => field.onChange(next === true)}
                   />
-                  Featured
+                  {t(locale, "pkg.field.featured")}
                 </label>
               )}
             />
@@ -650,13 +663,13 @@ export default function AdminPackagesPage() {
         <ConfirmDialog
           open
           onOpenChange={(open) => !open && setStatusTarget(null)}
-          title={statusTarget.isActive ? "Retire this package?" : "Restore this package?"}
+          title={t(locale, statusTarget.isActive ? "pkg.retireTitle" : "pkg.restoreTitle")}
           description={
             statusTarget.isActive
-              ? `${statusTarget.nameEn ?? statusTarget.name} will be hidden from the public catalogue. Existing subscriptions keep it.`
-              : `${statusTarget.nameEn ?? statusTarget.name} will return to the public catalogue.`
+              ? t(locale, "pkg.retireDesc", { name: statusTarget.nameEn ?? statusTarget.name })
+              : t(locale, "pkg.restoreDesc", { name: statusTarget.nameEn ?? statusTarget.name })
           }
-          confirmLabel={statusTarget.isActive ? "Deactivate" : "Restore"}
+          confirmLabel={t(locale, statusTarget.isActive ? "common.deactivate" : "pkg.restore")}
           variant={statusTarget.isActive ? "destructive" : "default"}
           isPending={setStatus.isPending}
           error={setStatus.error ?? undefined}
@@ -668,9 +681,11 @@ export default function AdminPackagesPage() {
         <ConfirmDialog
           open
           onOpenChange={(open) => !open && setDeleteTarget(null)}
-          title="Delete this package?"
-          description={`${deleteTarget.nameEn ?? deleteTarget.name} will be permanently removed. This cannot be undone.`}
-          confirmLabel="Delete package"
+          title={t(locale, "pkg.deleteTitle")}
+          description={t(locale, "pkg.deleteDesc", {
+            name: deleteTarget.nameEn ?? deleteTarget.name,
+          })}
+          confirmLabel={t(locale, "pkg.deleteConfirm")}
           variant="destructive"
           isPending={remove.isPending}
           error={remove.error ?? undefined}

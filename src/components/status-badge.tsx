@@ -1,44 +1,48 @@
+"use client";
+
 import { Badge } from "@/components/ui/badge";
+import { tOptional } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 import { cn } from "@/lib/utils";
 
 type Tone = "success" | "warning" | "danger" | "neutral";
 
 /**
- * Label + colour per status across documents, quotations and invoices.
+ * Colour per status across documents, quotations and invoices.
  *
  * The *set* of document statuses and the allowed transitions are owned by the API
  * (`GET /documents/statuses`) and drive the action buttons — never a hardcoded list.
- * Colours are not part of that contract, so this presentation map (label + tone) stays
- * local; the labels are English today and map 1:1 to the contract's i18n keys for the
- * day next-intl lands. An unknown status still renders via the humanised fallback below.
+ * Colours are not part of that contract, so this presentation map (tone) stays local.
+ * Labels are bilingual via the `status.*` dictionary keys; an unknown status still
+ * renders via the humanised fallback below.
  */
-const STATUSES: Record<string, { label: string; tone: Tone }> = {
+const TONES: Record<string, Tone> = {
   // documents
-  pending: { label: "Pending", tone: "neutral" },
-  under_review: { label: "Under review", tone: "warning" },
-  approved: { label: "Approved", tone: "success" },
-  submitted_to_government: { label: "Submitted to government", tone: "warning" },
-  rejected: { label: "Rejected", tone: "danger" },
-  expiring_soon: { label: "Expiring soon", tone: "warning" },
-  expired: { label: "Expired", tone: "danger" },
+  pending: "neutral",
+  under_review: "warning",
+  approved: "success",
+  submitted_to_government: "warning",
+  rejected: "danger",
+  expiring_soon: "warning",
+  expired: "danger",
   // quotations
-  draft: { label: "Draft", tone: "neutral" },
-  sent: { label: "Sent", tone: "warning" },
-  accepted: { label: "Accepted", tone: "success" },
-  converted: { label: "Converted", tone: "success" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
+  draft: "neutral",
+  sent: "warning",
+  accepted: "success",
+  converted: "success",
+  cancelled: "neutral",
   // invoices
-  issued: { label: "Issued", tone: "neutral" },
-  partially_paid: { label: "Partially paid", tone: "warning" },
-  paid: { label: "Paid", tone: "success" },
-  overdue: { label: "Overdue", tone: "danger" },
+  issued: "neutral",
+  partially_paid: "warning",
+  paid: "success",
+  overdue: "danger",
   // account lifecycle (PROJECT-BRIEF §11.1)
-  pending_approval: { label: "Pending approval", tone: "warning" },
-  suspended: { label: "Suspended", tone: "danger" },
+  pending_approval: "warning",
+  suspended: "danger",
   // document phases (§11.5) — "rejected"/"approved" above are shared with documents
-  not_started: { label: "Not started", tone: "neutral" },
-  in_progress: { label: "In progress", tone: "warning" },
-  completed: { label: "Completed", tone: "success" },
+  not_started: "neutral",
+  in_progress: "warning",
+  completed: "success",
 };
 
 const TONE_CLASSES: Record<Tone, string> = {
@@ -49,13 +53,12 @@ const TONE_CLASSES: Record<Tone, string> = {
 };
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
-  const entry = STATUSES[status] ?? { label: status.replaceAll("_", " "), tone: "neutral" as Tone };
+  const locale = useLocale();
+  const label = tOptional(locale, `status.${status}`) ?? status.replaceAll("_", " ");
+  const tone = TONES[status] ?? "neutral";
   return (
-    <Badge
-      variant="outline"
-      className={cn("border-transparent", TONE_CLASSES[entry.tone], className)}
-    >
-      {entry.label}
+    <Badge variant="outline" className={cn("border-transparent", TONE_CLASSES[tone], className)}>
+      {label}
     </Badge>
   );
 }

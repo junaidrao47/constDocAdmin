@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CmsSettings, HeroSlide, HeroTransition } from "@/lib/cms";
 import { resolveImageUrl } from "@/lib/media";
+import { t } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 
 export interface PreviewSlide {
   imageUrl: string;
@@ -53,6 +55,7 @@ export function HeroPreview({
   settings: CmsSettings;
   width: "desktop" | "mobile";
 }) {
+  const locale = useLocale();
   const [index, setIndex] = useState(0);
   const [entering, setEntering] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -87,7 +90,7 @@ export function HeroPreview({
         className="grid place-items-center rounded-md border border-dashed border-border bg-muted/40 text-sm text-muted-foreground"
         style={{ aspectRatio: width === "mobile" ? "9 / 16" : "16 / 9" }}
       >
-        No slides yet — add one to see the preview.
+        {t(locale, "hpv.empty")}
       </div>
     );
   }
@@ -146,7 +149,7 @@ export function HeroPreview({
             <button
               key={i}
               type="button"
-              aria-label={`Go to slide ${i + 1}`}
+              aria-label={t(locale, "hpv.goToSlide", { n: i + 1 })}
               onClick={() => setIndex(i)}
               className={`h-1.5 rounded-full transition-all ${i === index ? "w-4 bg-white" : "w-1.5 bg-white/50"}`}
             />

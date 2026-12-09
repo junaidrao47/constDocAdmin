@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -14,17 +14,29 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Textarea } from "@/components/ui/textarea";
 import { apiRequest } from "@/lib/api";
 import { messageForError } from "@/lib/errors";
+import { t, type Locale } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 import type { Requirement } from "@/lib/types";
 
-const requirementFormSchema = z.object({
-  nameEn: z.string().trim().min(1, "English name is required").max(150, "Name is too long"),
-  nameEs: z.string().trim().min(1, "Spanish name is required").max(150, "Name is too long"),
-  descriptionEn: z.string().trim().max(2000, "Description is too long"),
-  descriptionEs: z.string().trim().max(2000, "Description is too long"),
-  isRequired: z.boolean(),
-});
+function makeRequirementSchema(locale: Locale) {
+  return z.object({
+    nameEn: z
+      .string()
+      .trim()
+      .min(1, t(locale, "pkg.err.nameEnRequired"))
+      .max(150, t(locale, "pkg.err.nameTooLong")),
+    nameEs: z
+      .string()
+      .trim()
+      .min(1, t(locale, "pkg.err.nameEsRequired"))
+      .max(150, t(locale, "pkg.err.nameTooLong")),
+    descriptionEn: z.string().trim().max(2000, t(locale, "pkg.err.descTooLong")),
+    descriptionEs: z.string().trim().max(2000, t(locale, "pkg.err.descTooLong")),
+    isRequired: z.boolean(),
+  });
+}
 
-type RequirementFormValues = z.infer<typeof requirementFormSchema>;
+type RequirementFormValues = z.infer<ReturnType<typeof makeRequirementSchema>>;
 
 const EMPTY_FORM: RequirementFormValues = {
   nameEn: "",
@@ -59,7 +71,9 @@ export function RequirementsEditor({
   open,
   onOpenChange,
 }: RequirementsEditorProps) {
+  const locale = useLocale();
   const client = useQueryClient();
+  const requirementFormSchema = useMemo(() => makeRequirementSchema(locale), [locale]);
   const [editing, setEditing] = useState<Requirement | null>(null);
 
   const query = useQuery({
@@ -92,22 +106,22 @@ export function RequirementsEditor({
         : apiRequest<Requirement>(`/admin/services/${serviceId}/requirements`, { method: "POST", body });
     },
     onSuccess: () => {
-      toast.success(editing ? "Requirement updated." : "Requirement added.");
+      toast.success(t(locale, editing ? "req.toast.updated" : "req.toast.added"));
       setEditing(null);
       form.reset(EMPTY_FORM);
       invalidate();
     },
-    onError: (error: unknown) => toast.error(messageForError(error, "Could not save the requirement.")),
+    onError: (error: unknown) => toast.error(messageForError(error, t(locale, "req.toast.saveError"))),
   });
 
   const remove = useMutation({
     mutationFn: (requirement: Requirement) =>
       apiRequest(`/admin/requirements/${requirement.id}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("Requirement removed.");
+      toast.success(t(locale, "req.toast.removed"));
       invalidate();
     },
-    onError: (error: unknown) => toast.error(messageForError(error, "Could not remove the requirement.")),
+    onError: (error: unknown) => toast.error(messageForError(error, t(locale, "req.toast.removeError"))),
   });
 
   const reorder = useMutation({
@@ -123,7 +137,7 @@ export function RequirementsEditor({
       });
     },
     onSuccess: invalidate,
-    onError: (error: unknown) => toast.error(messageForError(error, "Could not reorder.")),
+    onError: (error: unknown) => toast.error(messageForError(error, t(locale, "req.toast.reorderError"))),
   });
 
   function move(requirement: Requirement, direction: -1 | 1) {
@@ -158,25 +172,25 @@ export function RequirementsEditor({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
-          <SheetTitle>Required documents</SheetTitle>
+          <SheetTitle>{t(locale, "svc.requiredDocs")}</SheetTitle>
           <SheetDescription>
-            Documents customers must submit for <span className="font-medium">{serviceName}</span>.
+            {t(locale, "req.subtitlePre")}<span className="font-medium">{serviceName}</span>.
           </SheetDescription>
         </SheetHeader>
 
         <div className="grid gap-4 px-4 pb-6">
-          {query.isLoading && <p className="text-sm text-muted-foreground">Loading requirements…</p>}
+          {query.isLoading && <p className="text-sm text-muted-foreground">{t(locale, "req.loading")}</p>}
           {query.isError && (
             <p
               role="alert"
               className="border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
             >
-              {messageForError(query.error, "Could not load the requirements.")}
+              {messageForError(query.error, t(locale, "req.loadError"))}
             </p>
           )}
           {query.isSuccess && rows.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              No required documents yet. Add the first one below.
+              {t(locale, "req.empty")}
             </p>
           )}
 
@@ -190,7 +204,7 @@ export function RequirementsEditor({
                   <p className="font-medium">
                     {requirement.nameEn}
                     {!requirement.isRequired && (
-                      <span className="ml-2 text-xs text-muted-foreground">(optional)</span>
+                      <span className="ml-2 text-xs text-muted-foreground">{t(locale, "req.optional")}</span>
                     )}
                   </p>
                   <p className="text-xs text-muted-foreground">{requirement.nameEs}</p>
@@ -205,7 +219,7 @@ export function RequirementsEditor({
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7"
-                    aria-label={`Move ${requirement.nameEn} up`}
+                    aria-label={t(locale, "req.moveUp", { name: requirement.nameEn })}
                     disabled={index === 0 || reorder.isPending}
                     onClick={() => move(requirement, -1)}
                   >
@@ -215,7 +229,7 @@ export function RequirementsEditor({
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7"
-                    aria-label={`Move ${requirement.nameEn} down`}
+                    aria-label={t(locale, "req.moveDown", { name: requirement.nameEn })}
                     disabled={index === rows.length - 1 || reorder.isPending}
                     onClick={() => move(requirement, 1)}
                   >
@@ -225,7 +239,7 @@ export function RequirementsEditor({
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7"
-                    aria-label={`Edit ${requirement.nameEn}`}
+                    aria-label={t(locale, "req.edit", { name: requirement.nameEn })}
                     onClick={() => startEdit(requirement)}
                   >
                     <Pencil size={14} />
@@ -234,7 +248,7 @@ export function RequirementsEditor({
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7 text-destructive"
-                    aria-label={`Remove ${requirement.nameEn}`}
+                    aria-label={t(locale, "req.remove", { name: requirement.nameEn })}
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(requirement)}
                   >
@@ -250,11 +264,11 @@ export function RequirementsEditor({
             onSubmit={form.handleSubmit((values) => save.mutate(values))}
             noValidate
           >
-            <p className="text-sm font-semibold">{editing ? "Edit requirement" : "Add a requirement"}</p>
+            <p className="text-sm font-semibold">{t(locale, editing ? "req.formEdit" : "req.formAdd")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <label className="text-xs font-medium" htmlFor="req-name-en">
-                  Name (English)
+                  {t(locale, "field.nameEn")}
                 </label>
                 <Input id="req-name-en" {...form.register("nameEn")} />
                 {form.formState.errors.nameEn && (
@@ -263,7 +277,7 @@ export function RequirementsEditor({
               </div>
               <div className="grid gap-1.5">
                 <label className="text-xs font-medium" htmlFor="req-name-es">
-                  Name (Spanish)
+                  {t(locale, "field.nameEs")}
                 </label>
                 <Input id="req-name-es" {...form.register("nameEs")} />
                 {form.formState.errors.nameEs && (
@@ -274,13 +288,13 @@ export function RequirementsEditor({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <label className="text-xs font-medium" htmlFor="req-desc-en">
-                  Description (English)
+                  {t(locale, "field.descEn")}
                 </label>
                 <Textarea id="req-desc-en" rows={2} {...form.register("descriptionEn")} />
               </div>
               <div className="grid gap-1.5">
                 <label className="text-xs font-medium" htmlFor="req-desc-es">
-                  Description (Spanish)
+                  {t(locale, "field.descEs")}
                 </label>
                 <Textarea id="req-desc-es" rows={2} {...form.register("descriptionEs")} />
               </div>
@@ -291,16 +305,16 @@ export function RequirementsEditor({
                 checked={form.watch("isRequired")}
                 onCheckedChange={(next) => form.setValue("isRequired", next === true)}
               />
-              Required document
+              {t(locale, "req.requiredDoc")}
             </label>
             <div className="flex justify-end gap-2">
               {editing && (
                 <Button type="button" variant="outline" onClick={cancelEdit} disabled={save.isPending}>
-                  Cancel
+                  {t(locale, "common.cancel")}
                 </Button>
               )}
               <Button type="submit" disabled={save.isPending}>
-                {save.isPending ? "Saving…" : editing ? "Save requirement" : "Add requirement"}
+                {save.isPending ? t(locale, "req.saving") : t(locale, editing ? "req.saveRequirement" : "req.addRequirement")}
               </Button>
             </div>
           </form>

@@ -11,6 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiRequest, errorMessage } from "@/lib/api";
+import { t } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 
 interface AppSetting {
   key: string;
@@ -18,7 +20,7 @@ interface AppSetting {
   updatedAt: string;
 }
 
-const emailSchema = z.string().trim().email("Enter a valid email address.").max(254);
+const emailSchema = z.string().trim().email("settings.email.invalid").max(254);
 
 function settingString(settings: AppSetting[] | undefined, key: string): string {
   const row = settings?.find((s) => s.key === key);
@@ -37,6 +39,7 @@ async function putSetting(key: string, value: unknown) {
 
 export default function AdminSettingsPage() {
   const client = useQueryClient();
+  const locale = useLocale();
 
   const settings = useQuery({
     queryKey: ["admin-settings"],
@@ -54,17 +57,17 @@ export default function AdminSettingsPage() {
   const saveEmail = useMutation({
     mutationFn: (value: string) => putSetting("contact_recipient_email", value),
     onSuccess: () => {
-      toast.success("Contact recipient saved.");
+      toast.success(t(locale, "settings.toast.contactSaved"));
       void client.invalidateQueries({ queryKey: ["admin-settings"] });
     },
-    onError: (error) => toast.error(errorMessage(error, "Could not save the setting.")),
+    onError: (error) => toast.error(errorMessage(error, t(locale, "settings.toast.contactError"))),
   });
 
   function submitContactEmail(event: React.FormEvent) {
     event.preventDefault();
     const parsed = emailSchema.safeParse(contactEmail);
     if (!parsed.success) {
-      setEmailError(parsed.error.issues[0]?.message ?? "Enter a valid email address.");
+      setEmailError(t(locale, "settings.email.invalid"));
       return;
     }
     setEmailError("");
@@ -98,10 +101,10 @@ export default function AdminSettingsPage() {
       await putSetting("offer_bar_enabled", offerEnabled);
     },
     onSuccess: () => {
-      toast.success("Announcement bar saved.");
+      toast.success(t(locale, "settings.toast.offerSaved"));
       void client.invalidateQueries({ queryKey: ["admin-settings"] });
     },
-    onError: (error) => toast.error(errorMessage(error, "Could not save the announcement bar.")),
+    onError: (error) => toast.error(errorMessage(error, t(locale, "settings.toast.offerError"))),
   });
 
   const offerDirty =
@@ -114,34 +117,33 @@ export default function AdminSettingsPage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Platform"
-        title="Settings"
-        description="Configure how the public website and platform behave."
+        eyebrow={t(locale, "settings.eyebrow")}
+        title={t(locale, "nav.admin.settings")}
+        description={t(locale, "settings.description")}
       />
 
       {settings.isError ? (
         <div className="max-w-2xl space-y-3">
-          <p className="text-sm text-destructive">{errorMessage(settings.error, "Could not load settings.")}</p>
+          <p className="text-sm text-destructive">
+            {errorMessage(settings.error, t(locale, "settings.loadError"))}
+          </p>
           <Button variant="outline" size="sm" onClick={() => settings.refetch()}>
-            Retry
+            {t(locale, "common.retry")}
           </Button>
         </div>
       ) : (
         <div className="grid max-w-2xl gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Contact form recipient</CardTitle>
-              <CardDescription>
-                Messages sent from the website’s contact page are delivered to this email address.
-                Change it any time; new inquiries go to the updated address immediately.
-              </CardDescription>
+              <CardTitle>{t(locale, "settings.contact.title")}</CardTitle>
+              <CardDescription>{t(locale, "settings.contact.desc")}</CardDescription>
             </CardHeader>
             <CardContent>
               {settings.isLoading ? (
-                <p className="text-sm text-muted-foreground">Loading…</p>
+                <p className="text-sm text-muted-foreground">{t(locale, "common.loading")}</p>
               ) : (
                 <form onSubmit={submitContactEmail} className="grid max-w-md gap-1.5">
-                  <Label htmlFor="contact-email">Recipient email</Label>
+                  <Label htmlFor="contact-email">{t(locale, "settings.contact.label")}</Label>
                   <Input
                     id="contact-email"
                     type="email"
@@ -156,12 +158,12 @@ export default function AdminSettingsPage() {
                   {emailError && <span className="text-xs text-destructive">{emailError}</span>}
                   {!serverContactEmail && (
                     <span className="text-xs text-muted-foreground">
-                      Not set yet — inquiries currently fall back to the platform sender address.
+                      {t(locale, "settings.contact.unset")}
                     </span>
                   )}
                   <div className="mt-3">
                     <Button type="submit" disabled={saveEmail.isPending || !emailDirty}>
-                      {saveEmail.isPending ? "Saving…" : "Save"}
+                      {saveEmail.isPending ? t(locale, "common.saving") : t(locale, "common.save")}
                     </Button>
                   </div>
                 </form>
@@ -171,15 +173,12 @@ export default function AdminSettingsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Announcement bar</CardTitle>
-              <CardDescription>
-                A thin bar shown above the public website’s navigation — e.g. a launch offer or
-                seasonal promotion. Toggle it on and off here; it appears in the visitor’s language.
-              </CardDescription>
+              <CardTitle>{t(locale, "settings.offer.title")}</CardTitle>
+              <CardDescription>{t(locale, "settings.offer.desc")}</CardDescription>
             </CardHeader>
             <CardContent>
               {settings.isLoading ? (
-                <p className="text-sm text-muted-foreground">Loading…</p>
+                <p className="text-sm text-muted-foreground">{t(locale, "common.loading")}</p>
               ) : (
                 <div className="grid gap-4">
                   <label className="flex items-center gap-2.5 text-sm font-medium">
@@ -187,10 +186,10 @@ export default function AdminSettingsPage() {
                       checked={offerEnabled}
                       onCheckedChange={(v) => setOfferEnabled(v === true)}
                     />
-                    Show the announcement bar on the public site
+                    {t(locale, "settings.offer.enable")}
                   </label>
                   <div className="grid gap-1.5">
-                    <Label htmlFor="offer-en">Message (English)</Label>
+                    <Label htmlFor="offer-en">{t(locale, "settings.offer.msgEn")}</Label>
                     <Input
                       id="offer-en"
                       placeholder="Launch offer: 15% off new compliance packages"
@@ -200,7 +199,7 @@ export default function AdminSettingsPage() {
                     />
                   </div>
                   <div className="grid gap-1.5">
-                    <Label htmlFor="offer-es">Message (Spanish)</Label>
+                    <Label htmlFor="offer-es">{t(locale, "settings.offer.msgEs")}</Label>
                     <Input
                       id="offer-es"
                       placeholder="Oferta de lanzamiento: 15% de descuento…"
@@ -210,7 +209,7 @@ export default function AdminSettingsPage() {
                     />
                   </div>
                   <div className="grid gap-1.5">
-                    <Label htmlFor="offer-link">Link (optional)</Label>
+                    <Label htmlFor="offer-link">{t(locale, "settings.offer.link")}</Label>
                     <Input
                       id="offer-link"
                       placeholder="/packages or https://…"
@@ -219,13 +218,14 @@ export default function AdminSettingsPage() {
                       onChange={(e) => setOfferLink(e.target.value)}
                     />
                     <span className="text-xs text-muted-foreground">
-                      A path like <code>/packages</code> or <code>/services</code>, or a full URL.
-                      Leave blank for a non-clickable bar.
+                      {t(locale, "settings.offer.linkHelpPre")} <code>/packages</code>{" "}
+                      {t(locale, "settings.offer.linkHelpOr")} <code>/services</code>
+                      {t(locale, "settings.offer.linkHelpPost")}
                     </span>
                   </div>
                   {offerIncomplete && (
                     <p className="text-xs text-destructive">
-                      Add the message in both languages before enabling the bar.
+                      {t(locale, "settings.offer.incomplete")}
                     </p>
                   )}
                   <div>
@@ -233,7 +233,9 @@ export default function AdminSettingsPage() {
                       onClick={() => saveOffer.mutate()}
                       disabled={saveOffer.isPending || !offerDirty || offerIncomplete}
                     >
-                      {saveOffer.isPending ? "Saving…" : "Save announcement bar"}
+                      {saveOffer.isPending
+                        ? t(locale, "common.saving")
+                        : t(locale, "settings.offer.save")}
                     </Button>
                   </div>
                 </div>

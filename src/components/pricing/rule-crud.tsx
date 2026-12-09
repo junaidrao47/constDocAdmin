@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/api";
 import { messageForError } from "@/lib/errors";
+import { t, type Locale } from "@/lib/messages";
 import { useListQuery } from "@/lib/use-list-query";
 
 /**
@@ -37,6 +38,10 @@ export interface RuleCrudProps<T extends { id: string; isActive?: boolean }> {
   title: string;
   description: string;
   noun: string;
+  /** Localized plural of `noun`, used for the empty-state message. */
+  nounPlural: string;
+  /** Active UI locale, for all chrome this component renders itself. */
+  locale: Locale;
   /** API base path, e.g. "/admin/industries". */
   endpoint: string;
   queryKey: string;
@@ -50,41 +55,44 @@ export interface RuleCrudProps<T extends { id: string; isActive?: boolean }> {
 
 type FormValues = Record<string, string>;
 
-function buildSchema(fields: RuleField[]) {
+function buildSchema(fields: RuleField[], locale: Locale) {
   const shape: Record<string, z.ZodTypeAny> = {};
   for (const field of fields) {
+    const required = t(locale, "rule.err.required", { label: field.label });
+    const mustBeNumber = t(locale, "rule.err.number", { label: field.label });
+    const tooSmall = t(locale, "rule.err.small", { label: field.label });
     if (field.kind === "number") {
       const numeric = (v: string) => v.trim() !== "" && Number.isFinite(Number(v));
       if (field.nullable) {
         shape[field.name] = z
           .string()
           .trim()
-          .refine((v) => v === "" || numeric(v), `${field.label} must be a number`)
-          .refine((v) => v === "" || Number(v) >= (field.min ?? -Infinity), `${field.label} is too small`);
+          .refine((v) => v === "" || numeric(v), mustBeNumber)
+          .refine((v) => v === "" || Number(v) >= (field.min ?? -Infinity), tooSmall);
       } else {
         shape[field.name] = z
           .string()
           .trim()
-          .min(1, `${field.label} is required`)
-          .refine(numeric, `${field.label} must be a number`)
-          .refine((v) => Number(v) >= (field.min ?? -Infinity), `${field.label} is too small`);
+          .min(1, required)
+          .refine(numeric, mustBeNumber)
+          .refine((v) => Number(v) >= (field.min ?? -Infinity), tooSmall);
       }
     } else {
       const base = z.string().trim();
-      shape[field.name] = field.required === false ? base : base.min(1, `${field.label} is required`);
+      shape[field.name] = field.required === false ? base : base.min(1, required);
     }
   }
   return z.object(shape);
 }
 
 export function RuleCrud<T extends { id: string; isActive?: boolean }>(props: RuleCrudProps<T>) {
-  const { title, description, noun, endpoint, queryKey, columns, fields, toForm, toBody, onChanged } = props;
+  const { title, description, noun, nounPlural, locale, endpoint, queryKey, columns, fields, toForm, toBody, onChanged } = props;
   const client = useQueryClient();
   const [editing, setEditing] = useState<T | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [statusTarget, setStatusTarget] = useState<T | null>(null);
 
-  const schema = useMemo(() => buildSchema(fields), [fields]);
+  const schema = useMemo(() => buildSchema(fields, locale), [fields, locale]);
   const emptyForm = useMemo<FormValues>(
     () => Object.fromEntries(fields.map((f) => [f.name, ""])),
     [fields],
@@ -109,7 +117,7 @@ export function RuleCrud<T extends { id: string; isActive?: boolean }>(props: Ru
         : apiRequest<T>(endpoint, { method: "POST", body });
     },
     onSuccess: () => {
-      toast.success(editing ? `${title} updated.` : `${title} created.`);
+      toast.success(t(locale, editing ? "rule.updated" : "rule.created", { title }));
       close();
       refresh();
     },
@@ -119,11 +127,11 @@ export function RuleCrud<T extends { id: string; isActive?: boolean }>(props: Ru
     mutationFn: ({ row, isActive }: { row: T; isActive: boolean }) =>
       apiRequest(`${endpoint}/${row.id}`, { method: "PATCH", body: JSON.stringify({ isActive }) }),
     onSuccess: (_r, variables) => {
-      toast.success(variables.isActive ? "Restored." : "Deactivated.");
+      toast.success(t(locale, variables.isActive ? "rule.restored" : "rule.deactivated"));
       setStatusTarget(null);
       refresh();
     },
-    onError: (error: unknown) => toast.error(messageForError(error, "Could not update.")),
+    onError: (error: unknown) => toast.error(messageForError(error, t(locale, "rule.updateError"))),
   });
 
   function openCreate() {
@@ -149,7 +157,7 @@ export function RuleCrud<T extends { id: string; isActive?: boolean }>(props: Ru
       <div className="mb-4 flex items-start justify-between gap-4">
         <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
         <Button onClick={openCreate} className="shrink-0">
-          New {noun}
+          {t(locale, "rule.add", { noun })}
         </Button>
       </div>
 
@@ -158,11 +166,12 @@ export function RuleCrud<T extends { id: string; isActive?: boolean }>(props: Ru
         state={list}
         rowKey={(row) => row.id}
         noun={noun}
-        emptyMessage={`No ${noun}s yet. Create one to get started.`}
+        nounPlural={nounPlural}
+        emptyMessage={t(locale, "rule.empty", { nounPlural })}
         actions={(row) => (
           <div className="flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="outline" onClick={() => openEdit(row)}>
-              Edit
+              {t(locale, "common.edit")}
             </Button>
             {row.isActive !== undefined && (
               <Button
@@ -173,7 +182,7 @@ export function RuleCrud<T extends { id: string; isActive?: boolean }>(props: Ru
                   setStatusTarget(row);
                 }}
               >
-                {row.isActive ? "Deactivate" : "Restore"}
+                {t(locale, row.isActive ? "common.deactivate" : "pkg.restore")}
               </Button>
             )}
           </div>
@@ -183,11 +192,11 @@ export function RuleCrud<T extends { id: string; isActive?: boolean }>(props: Ru
       <FormDialog
         open={showForm}
         onOpenChange={(open) => !open && close()}
-        title={editing ? `Edit ${noun}` : `New ${noun}`}
+        title={editing ? t(locale, "rule.edit", { noun }) : t(locale, "rule.add", { noun })}
         description={description}
         form={form}
         onSubmit={(values) => save.mutate(values)}
-        submitLabel={editing ? "Save changes" : `Create ${noun}`}
+        submitLabel={editing ? t(locale, "rule.saveChanges") : t(locale, "rule.create", { noun })}
         isPending={save.isPending}
         error={save.error ?? undefined}
       >
@@ -220,13 +229,9 @@ export function RuleCrud<T extends { id: string; isActive?: boolean }>(props: Ru
         <ConfirmDialog
           open
           onOpenChange={(open) => !open && setStatusTarget(null)}
-          title={statusTarget.isActive ? `Deactivate this ${noun}?` : `Restore this ${noun}?`}
-          description={
-            statusTarget.isActive
-              ? `It will no longer affect the calculator or public catalogue.`
-              : `It will be used again by the calculator.`
-          }
-          confirmLabel={statusTarget.isActive ? "Deactivate" : "Restore"}
+          title={t(locale, statusTarget.isActive ? "rule.deactivateTitle" : "rule.restoreTitle", { noun })}
+          description={t(locale, statusTarget.isActive ? "rule.deactivateDesc" : "rule.restoreDesc")}
+          confirmLabel={t(locale, statusTarget.isActive ? "common.deactivate" : "pkg.restore")}
           variant={statusTarget.isActive ? "destructive" : "default"}
           isPending={setStatus.isPending}
           error={setStatus.error ?? undefined}

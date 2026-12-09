@@ -12,9 +12,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiRequest, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { t, tOptional, type Locale, type MessageKey } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 import type { ManagerCustomerDetail } from "@/lib/types";
 
 export default function CustomerDetailPage() {
+  const locale = useLocale();
   const params = useParams<{ id: string }>();
   const id = params.id;
 
@@ -37,11 +40,11 @@ export default function CustomerDetailPage() {
     return (
       <div className="p-5 sm:p-8">
         <Button asChild variant="outline" size="sm" className="mb-4">
-          <Link href="/customers">← Back</Link>
+          <Link href="/customers">{t(locale, "scust.back")}</Link>
         </Button>
         <div role="alert" className="border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive">
-          <p className="font-semibold">{errorMessage(query.error, "This customer could not be loaded.")}</p>
-          <Button variant="outline" className="mt-4" onClick={() => void query.refetch()}>Try again</Button>
+          <p className="font-semibold">{errorMessage(query.error, t(locale, "scust.loadError"))}</p>
+          <Button variant="outline" className="mt-4" onClick={() => void query.refetch()}>{t(locale, "table.retry")}</Button>
         </div>
       </div>
     );
@@ -52,11 +55,11 @@ export default function CustomerDetailPage() {
   return (
     <div className="p-5 sm:p-8">
       <Button asChild variant="outline" size="sm" className="mb-4">
-        <Link href="/customers">← My Customers</Link>
+        <Link href="/customers">{t(locale, "scust.backToList")}</Link>
       </Button>
 
       <PageHeader
-        eyebrow="Customer"
+        eyebrow={t(locale, "scust.eyebrow")}
         title={customer.name ?? customer.email}
         description={customer.email}
         actions={
@@ -69,29 +72,29 @@ export default function CustomerDetailPage() {
 
       <Tabs defaultValue="overview">
         <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="documents">Documents ({documents.length})</TabsTrigger>
-          <TabsTrigger value="timeline">Timeline</TabsTrigger>
+          <TabsTrigger value="overview">{t(locale, "scust.tab.overview")}</TabsTrigger>
+          <TabsTrigger value="documents">{t(locale, "scust.tab.documents", { n: documents.length })}</TabsTrigger>
+          <TabsTrigger value="timeline">{t(locale, "scust.tab.timeline")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-5 space-y-4">
           <Card>
             <CardContent className="p-5">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Onboarding</h2>
+              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">{t(locale, "scust.onboarding")}</h2>
               {!onboarding.completed && (
-                <p className="mb-3 text-xs text-warning">Onboarding is not yet complete.</p>
+                <p className="mb-3 text-xs text-warning">{t(locale, "scust.onboardingIncomplete")}</p>
               )}
               <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                <Field label="Persona">{onboarding.persona ?? "—"}</Field>
-                <Field label="Legal name">{onboarding.legalName ?? "—"}</Field>
-                <Field label="Contact">{onboarding.contactName ?? "—"}</Field>
-                <Field label="Phone">{onboarding.phone ?? customer.phone ?? "—"}</Field>
-                <Field label="Location">{[onboarding.city, onboarding.state].filter(Boolean).join(", ") || "—"}</Field>
-                <Field label="Preferred language">{customer.preferredLocale}</Field>
-                <Field label="Notification emails">
+                <Field label={t(locale, "cust.col.persona")}>{onboarding.persona ? tOptional(locale, `status.${onboarding.persona}` as MessageKey) ?? onboarding.persona : "—"}</Field>
+                <Field label={t(locale, "cust.f.legalName")}>{onboarding.legalName ?? "—"}</Field>
+                <Field label={t(locale, "cust.f.contact")}>{onboarding.contactName ?? "—"}</Field>
+                <Field label={t(locale, "cust.f.phone")}>{onboarding.phone ?? customer.phone ?? "—"}</Field>
+                <Field label={t(locale, "cust.f.location")}>{[onboarding.city, onboarding.state].filter(Boolean).join(", ") || "—"}</Field>
+                <Field label={t(locale, "scust.preferredLanguage")}>{customer.preferredLocale}</Field>
+                <Field label={t(locale, "cust.f.notificationEmails")}>
                   {onboarding.notificationEmails.length ? onboarding.notificationEmails.join(", ") : "—"}
                 </Field>
-                <Field label="Needs">{onboarding.needs.length ? onboarding.needs.join(", ") : "—"}</Field>
+                <Field label={t(locale, "scust.needs")}>{onboarding.needs.length ? onboarding.needs.join(", ") : "—"}</Field>
               </dl>
             </CardContent>
           </Card>
@@ -99,10 +102,10 @@ export default function CustomerDetailPage() {
           <Card>
             <CardContent className="p-5">
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-                Subscriptions
+                {t(locale, "scust.subscriptions")}
               </h2>
               {subscriptions.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No subscriptions.</p>
+                <p className="text-sm text-muted-foreground">{t(locale, "scust.noSubscriptions")}</p>
               ) : (
                 <ul className="divide-y divide-border">
                   {subscriptions.map((s) => (
@@ -122,7 +125,7 @@ export default function CustomerDetailPage() {
         <TabsContent value="documents" className="mt-5">
           {documents.length === 0 ? (
             <p className="border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-              This customer has no documents yet.
+              {t(locale, "scust.noDocuments")}
             </p>
           ) : (
             <div className="space-y-3">
@@ -132,7 +135,7 @@ export default function CustomerDetailPage() {
                     <div className="min-w-0">
                       <p className="truncate font-medium">{doc.fileName}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Target: {formatDate(doc.targetDate)}
+                        {t(locale, "scust.target", { date: formatDate(doc.targetDate) })}
                       </p>
                     </div>
                     <div className="sm:w-56">
@@ -141,7 +144,7 @@ export default function CustomerDetailPage() {
                     <div className="flex items-center gap-2">
                       <StatusBadge status={doc.status} />
                       <Button asChild size="sm" variant="outline">
-                        <Link href={`/documents/${doc.id}`}>Open</Link>
+                        <Link href={`/documents/${doc.id}`}>{t(locale, "staff.cust.open")}</Link>
                       </Button>
                     </div>
                   </CardContent>
@@ -154,7 +157,7 @@ export default function CustomerDetailPage() {
         <TabsContent value="timeline" className="mt-5">
           {timeline.length === 0 ? (
             <p className="border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-              No activity recorded yet.
+              {t(locale, "scust.noActivity")}
             </p>
           ) : (
             <Card>
@@ -166,10 +169,10 @@ export default function CustomerDetailPage() {
                       <div>
                         <p>
                           <span className="font-medium">
-                            {entry.type === "phase" ? "Phase" : "Document"}
+                            {t(locale, entry.type === "phase" ? "scust.phase" : "scust.document")}
                           </span>{" "}
-                          {entry.fromStatus ? `${humanize(entry.fromStatus)} → ` : ""}
-                          {humanize(entry.toStatus)}
+                          {entry.fromStatus ? `${humanize(entry.fromStatus, locale)} → ` : ""}
+                          {humanize(entry.toStatus, locale)}
                         </p>
                         {entry.note && <p className="text-muted-foreground">{entry.note}</p>}
                         <p className="text-xs text-muted-foreground">{formatDate(entry.at)}</p>
@@ -186,8 +189,8 @@ export default function CustomerDetailPage() {
   );
 }
 
-function humanize(value: string): string {
-  return value.replaceAll("_", " ");
+function humanize(value: string, locale: Locale): string {
+  return tOptional(locale, `status.${value}` as MessageKey) ?? value.replaceAll("_", " ");
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

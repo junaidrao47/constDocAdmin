@@ -12,6 +12,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError, errorMessage } from "@/lib/api";
+import { t } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 
 export interface FormDialogProps<T extends FieldValues> {
   open: boolean;
@@ -46,6 +48,7 @@ export function FormDialog<T extends FieldValues>({
   error,
   children,
 }: FormDialogProps<T>) {
+  const locale = useLocale();
   // Field errors from the API are placed on their own field, so they render next to the
   // input the server objected to instead of as one opaque sentence at the bottom.
   useEffect(() => {
@@ -77,7 +80,7 @@ export function FormDialog<T extends FieldValues>({
               role="alert"
               className="border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
             >
-              {errorMessage(unfieldedError, "The form could not be saved.")}
+              {errorMessage(unfieldedError, t(locale, "form.failed"))}
             </p>
           )}
           <DialogFooter>
@@ -87,10 +90,10 @@ export function FormDialog<T extends FieldValues>({
               disabled={isPending}
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {t(locale, "common.cancel")}
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Saving..." : submitLabel}
+              {isPending ? t(locale, "form.saving") : submitLabel}
             </Button>
           </DialogFooter>
         </form>

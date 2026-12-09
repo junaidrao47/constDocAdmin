@@ -20,6 +20,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { errorMessage } from "@/lib/api";
 import { resolveImageUrl } from "@/lib/media";
 import { useAuth } from "@/lib/auth-context";
+import { t, type Locale } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 import {
   BODY_FONTS,
   HEADING_FONTS,
@@ -50,6 +52,7 @@ function toDatetimeLocal(iso: string | null): string {
 
 export default function AdminHomepagePage() {
   const client = useQueryClient();
+  const locale = useLocale();
   const { session } = useAuth();
   const token = session?.accessToken ?? null;
 
@@ -81,23 +84,23 @@ export default function AdminHomepagePage() {
   const toggleMutation = useMutation({
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => toggleHeroSlide(id, isActive),
     onSuccess: invalidate,
-    onError: (e) => toast.error(errorMessage(e, "Could not update the slide.")),
+    onError: (e) => toast.error(errorMessage(e, t(locale, "hp.toast.updateError"))),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteHeroSlide(id),
     onSuccess: () => {
-      toast.success("Slide deleted.");
+      toast.success(t(locale, "hp.toast.deleted"));
       setDeletingId(null);
       invalidate();
     },
-    onError: (e) => toast.error(errorMessage(e, "Could not delete the slide.")),
+    onError: (e) => toast.error(errorMessage(e, t(locale, "hp.toast.deleteError"))),
   });
 
   const reorderMutation = useMutation({
     mutationFn: (ids: string[]) => reorderHeroSlides(ids),
     onSuccess: invalidate,
-    onError: (e) => toast.error(errorMessage(e, "Could not reorder slides.")),
+    onError: (e) => toast.error(errorMessage(e, t(locale, "hp.toast.reorderError"))),
   });
 
   function move(index: number, direction: -1 | 1) {
@@ -116,9 +119,9 @@ export default function AdminHomepagePage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Homepage"
-        title="Hero carousel"
-        description="Manage the rotating images and text at the top of the public homepage. Changes publish immediately."
+        eyebrow={t(locale, "hp.eyebrow")}
+        title={t(locale, "hp.title")}
+        description={t(locale, "hp.description")}
       />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
@@ -126,13 +129,13 @@ export default function AdminHomepagePage() {
         <div className="grid gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Add a slide</CardTitle>
-              <CardDescription>JPG, PNG or WebP, up to 8 MB. You can edit its text and timing right after.</CardDescription>
+              <CardTitle>{t(locale, "hp.addTitle")}</CardTitle>
+              <CardDescription>{t(locale, "hp.addDesc")}</CardDescription>
             </CardHeader>
             <CardContent>
               <UploadPanel
-                title="Hero image"
-                description="Drop an image or choose a file"
+                title={t(locale, "hp.heroImage")}
+                description={t(locale, "hp.dropImage")}
                 token={token}
                 upload={async (file, { onProgress, signal }) => {
                   const slide = await createHeroSlide(file, token, onProgress, signal);
@@ -145,19 +148,19 @@ export default function AdminHomepagePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Slides {slides.length > 0 && <span className="text-muted-foreground">({slides.length})</span>}</CardTitle>
-              <CardDescription>Drag order via the arrows. Toggle a slide off to hide it without deleting.</CardDescription>
+              <CardTitle>{t(locale, "hp.slides")} {slides.length > 0 && <span className="text-muted-foreground">({slides.length})</span>}</CardTitle>
+              <CardDescription>{t(locale, "hp.slidesDesc")}</CardDescription>
             </CardHeader>
             <CardContent>
               {slidesQuery.isLoading ? (
-                <p className="text-sm text-muted-foreground">Loading…</p>
+                <p className="text-sm text-muted-foreground">{t(locale, "common.loading")}</p>
               ) : slidesQuery.isError ? (
                 <div className="grid gap-2">
-                  <p className="text-sm text-destructive">{errorMessage(slidesQuery.error, "Could not load slides.")}</p>
-                  <Button variant="outline" size="sm" onClick={() => slidesQuery.refetch()}>Retry</Button>
+                  <p className="text-sm text-destructive">{errorMessage(slidesQuery.error, t(locale, "hp.slidesError"))}</p>
+                  <Button variant="outline" size="sm" onClick={() => slidesQuery.refetch()}>{t(locale, "common.retry")}</Button>
                 </div>
               ) : slides.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No slides yet. Add one above.</p>
+                <p className="text-sm text-muted-foreground">{t(locale, "hp.slidesEmpty")}</p>
               ) : (
                 <ul className="grid gap-3">
                   {slides.map((slide, index) => (
@@ -171,11 +174,11 @@ export default function AdminHomepagePage() {
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">
-                          {slide.headlineEs || slide.headlineEn || <span className="text-muted-foreground">Untitled slide</span>}
+                          {slide.headlineEs || slide.headlineEn || <span className="text-muted-foreground">{t(locale, "hp.untitled")}</span>}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {slide.transition} · {(slide.durationMs ?? settings?.heroDefaultDurationMs ?? 6000) / 1000}s
-                          {slide.startsAt || slide.endsAt ? " · scheduled" : ""}
+                          {slide.startsAt || slide.endsAt ? ` · ${t(locale, "hp.scheduled")}` : ""}
                         </p>
                       </div>
                       <label className="flex items-center gap-1.5 text-xs">
@@ -183,19 +186,19 @@ export default function AdminHomepagePage() {
                           checked={slide.isActive}
                           onCheckedChange={(v) => toggleMutation.mutate({ id: slide.id, isActive: v === true })}
                         />
-                        Active
+                        {t(locale, "hp.active")}
                       </label>
                       <div className="flex items-center">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Move up" disabled={index === 0} onClick={() => move(index, -1)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={t(locale, "hp.moveUp")} disabled={index === 0} onClick={() => move(index, -1)}>
                           <ArrowUp size={15} />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Move down" disabled={index === slides.length - 1} onClick={() => move(index, 1)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={t(locale, "hp.moveDown")} disabled={index === slides.length - 1} onClick={() => move(index, 1)}>
                           <ArrowDown size={15} />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Edit slide" onClick={() => setEditingId(slide.id)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={t(locale, "hp.editSlide")} onClick={() => setEditingId(slide.id)}>
                           <Pencil size={15} />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" aria-label="Delete slide" onClick={() => setDeletingId(slide.id)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" aria-label={t(locale, "hp.deleteSlideAria")} onClick={() => setDeletingId(slide.id)}>
                           <Trash2 size={15} />
                         </Button>
                       </div>
@@ -206,21 +209,21 @@ export default function AdminHomepagePage() {
             </CardContent>
           </Card>
 
-          {settings && <SettingsCard settings={settings} onSaved={() => client.invalidateQueries({ queryKey: ["cms-settings"] })} />}
+          {settings && <SettingsCard settings={settings} locale={locale} onSaved={() => client.invalidateQueries({ queryKey: ["cms-settings"] })} />}
         </div>
 
         {/* ── Right: live preview ─────────────────────────────────────────────── */}
         <div className="lg:sticky lg:top-6 lg:self-start">
           <Card>
             <CardHeader>
-              <CardTitle>Live preview</CardTitle>
-              <CardDescription>Exactly how the carousel will behave, with the current timing and fonts.</CardDescription>
+              <CardTitle>{t(locale, "hp.livePreview")}</CardTitle>
+              <CardDescription>{t(locale, "hp.livePreviewDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3">
               <div className="flex flex-wrap gap-2">
                 <div className="flex overflow-hidden rounded border border-border text-xs">
-                  <button type="button" onClick={() => setPreviewWidth("desktop")} className={`px-3 py-1.5 ${previewWidth === "desktop" ? "bg-primary text-primary-foreground" : "bg-background"}`}>Desktop</button>
-                  <button type="button" onClick={() => setPreviewWidth("mobile")} className={`px-3 py-1.5 ${previewWidth === "mobile" ? "bg-primary text-primary-foreground" : "bg-background"}`}>Mobile</button>
+                  <button type="button" onClick={() => setPreviewWidth("desktop")} className={`px-3 py-1.5 ${previewWidth === "desktop" ? "bg-primary text-primary-foreground" : "bg-background"}`}>{t(locale, "hp.desktop")}</button>
+                  <button type="button" onClick={() => setPreviewWidth("mobile")} className={`px-3 py-1.5 ${previewWidth === "mobile" ? "bg-primary text-primary-foreground" : "bg-background"}`}>{t(locale, "hp.mobile")}</button>
                 </div>
                 <div className="flex overflow-hidden rounded border border-border text-xs">
                   <button type="button" onClick={() => setPreviewLocale("es")} className={`px-3 py-1.5 ${previewLocale === "es" ? "bg-primary text-primary-foreground" : "bg-background"}`}>ES</button>
@@ -237,6 +240,7 @@ export default function AdminHomepagePage() {
         <SlideDialog
           key={editingSlide.id}
           slide={editingSlide}
+          locale={locale}
           onClose={() => setEditingId(null)}
           onSaved={() => {
             setEditingId(null);
@@ -248,9 +252,9 @@ export default function AdminHomepagePage() {
       <ConfirmDialog
         open={deletingId !== null}
         onOpenChange={(open) => !open && setDeletingId(null)}
-        title="Delete this slide?"
-        description="The image and its text are removed from the homepage. This cannot be undone."
-        confirmLabel="Delete slide"
+        title={t(locale, "hp.deleteTitle")}
+        description={t(locale, "hp.deleteDesc")}
+        confirmLabel={t(locale, "hp.deleteConfirm")}
         variant="destructive"
         isPending={deleteMutation.isPending}
         error={deleteMutation.error}
@@ -262,17 +266,17 @@ export default function AdminHomepagePage() {
 
 // ── Global timing settings ───────────────────────────────────────────────────
 
-function SettingsCard({ settings, onSaved }: { settings: CmsSettings; onSaved: () => void }) {
+function SettingsCard({ settings, locale, onSaved }: { settings: CmsSettings; locale: Locale; onSaved: () => void }) {
   const [form, setForm] = useState<CmsSettings>(settings);
   useEffect(() => setForm(settings), [settings]);
 
   const save = useMutation({
     mutationFn: () => putCmsSettings(form),
     onSuccess: () => {
-      toast.success("Carousel settings saved.");
+      toast.success(t(locale, "hp.toast.settingsSaved"));
       onSaved();
     },
-    onError: (e) => toast.error(errorMessage(e, "Could not save settings.")),
+    onError: (e) => toast.error(errorMessage(e, t(locale, "hp.toast.settingsError"))),
   });
 
   const dirty = JSON.stringify(form) !== JSON.stringify(settings);
@@ -281,49 +285,49 @@ function SettingsCard({ settings, onSaved }: { settings: CmsSettings; onSaved: (
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Carousel behaviour</CardTitle>
-        <CardDescription>Timing and typography applied across every slide.</CardDescription>
+        <CardTitle>{t(locale, "hp.behaviour")}</CardTitle>
+        <CardDescription>{t(locale, "hp.behaviourDesc")}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
         <label className="flex items-center gap-2.5 text-sm font-medium">
           <Checkbox checked={form.heroAutoplay} onCheckedChange={(v) => set("heroAutoplay", v === true)} />
-          Autoplay (advance slides automatically)
+          {t(locale, "hp.autoplay")}
         </label>
         <label className="flex items-center gap-2.5 text-sm font-medium">
           <Checkbox checked={form.heroPauseOnHover} onCheckedChange={(v) => set("heroPauseOnHover", v === true)} />
-          Pause on hover / focus
+          {t(locale, "hp.pauseHover")}
         </label>
         <label className="flex items-center gap-2.5 text-sm font-medium">
           <Checkbox checked={form.heroLoop} onCheckedChange={(v) => set("heroLoop", v === true)} />
-          Loop back to the first slide
+          {t(locale, "hp.loop")}
         </label>
 
         <div className="grid gap-1.5">
-          <Label>Default slide duration: {(form.heroDefaultDurationMs / 1000).toFixed(1)}s</Label>
+          <Label>{t(locale, "hp.defaultDuration", { v: (form.heroDefaultDurationMs / 1000).toFixed(1) })}</Label>
           <input type="range" min={2000} max={15000} step={500} value={form.heroDefaultDurationMs} onChange={(e) => set("heroDefaultDurationMs", Number(e.target.value))} className="accent-primary" />
         </div>
         <div className="grid gap-1.5">
-          <Label>Transition duration: {form.heroTransitionMs}ms</Label>
+          <Label>{t(locale, "hp.transitionDuration", { v: form.heroTransitionMs })}</Label>
           <input type="range" min={200} max={2000} step={50} value={form.heroTransitionMs} onChange={(e) => set("heroTransitionMs", Number(e.target.value))} className="accent-primary" />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <Label>Heading font</Label>
+            <Label>{t(locale, "hp.headingFont")}</Label>
             <Select value={form.headingFont} onValueChange={(v) => set("headingFont", v)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{HEADING_FONTS.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid gap-1.5">
-            <Label>Body font</Label>
+            <Label>{t(locale, "hp.bodyFont")}</Label>
             <Select value={form.bodyFont} onValueChange={(v) => set("bodyFont", v)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{BODY_FONTS.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid gap-1.5">
-            <Label>Base text scale</Label>
+            <Label>{t(locale, "hp.baseTextScale")}</Label>
             <Select value={String(form.baseTextScale)} onValueChange={(v) => set("baseTextScale", Number(v))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{TEXT_SCALES.map((s) => <SelectItem key={s} value={String(s)}>{s.toFixed(2)}×</SelectItem>)}</SelectContent>
@@ -333,7 +337,7 @@ function SettingsCard({ settings, onSaved }: { settings: CmsSettings; onSaved: (
 
         <div>
           <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
-            {save.isPending ? "Saving…" : "Save settings"}
+            {save.isPending ? t(locale, "hp.saving") : t(locale, "hp.saveSettings")}
           </Button>
         </div>
       </CardContent>
@@ -343,7 +347,7 @@ function SettingsCard({ settings, onSaved }: { settings: CmsSettings; onSaved: (
 
 // ── Slide edit dialog ──────────────────────────────────────────────────────────
 
-function SlideDialog({ slide, onClose, onSaved }: { slide: HeroSlide; onClose: () => void; onSaved: () => void }) {
+function SlideDialog({ slide, locale, onClose, onSaved }: { slide: HeroSlide; locale: Locale; onClose: () => void; onSaved: () => void }) {
   const [form, setForm] = useState<HeroSlide>(slide);
   const set = <K extends keyof HeroSlide>(key: K, value: HeroSlide[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -362,42 +366,42 @@ function SlideDialog({ slide, onClose, onSaved }: { slide: HeroSlide; onClose: (
       return updateHeroSlide(slide.id, patch);
     },
     onSuccess: () => {
-      toast.success("Slide saved.");
+      toast.success(t(locale, "hp.toast.slideSaved"));
       onSaved();
     },
-    onError: (e) => toast.error(errorMessage(e, "Could not save the slide.")),
+    onError: (e) => toast.error(errorMessage(e, t(locale, "hp.toast.slideSaveError"))),
   });
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Edit slide</DialogTitle>
+          <DialogTitle>{t(locale, "hp.editSlideTitle")}</DialogTitle>
         </DialogHeader>
 
         <div className="grid gap-5">
           <Tabs defaultValue="es">
             <TabsList>
-              <TabsTrigger value="es">Spanish</TabsTrigger>
-              <TabsTrigger value="en">English</TabsTrigger>
+              <TabsTrigger value="es">{t(locale, "svc.es")}</TabsTrigger>
+              <TabsTrigger value="en">{t(locale, "svc.en")}</TabsTrigger>
             </TabsList>
             {(["es", "en"] as const).map((loc) => {
               const suffix = loc === "es" ? "Es" : "En";
               return (
                 <TabsContent key={loc} value={loc} className="grid gap-3">
-                  <Field label="Headline">
+                  <Field label={t(locale, "hp.f.headline")}>
                     <Input value={form[`headline${suffix}` as keyof HeroSlide] as string ?? ""} maxLength={200}
                       onChange={(e) => set(`headline${suffix}` as keyof HeroSlide, e.target.value as never)} />
                   </Field>
-                  <Field label="Subheadline">
+                  <Field label={t(locale, "hp.f.subheadline")}>
                     <Textarea rows={2} value={form[`subheadline${suffix}` as keyof HeroSlide] as string ?? ""} maxLength={400}
                       onChange={(e) => set(`subheadline${suffix}` as keyof HeroSlide, e.target.value as never)} />
                   </Field>
-                  <Field label="Button label">
+                  <Field label={t(locale, "hp.f.buttonLabel")}>
                     <Input value={form[`ctaLabel${suffix}` as keyof HeroSlide] as string ?? ""} maxLength={80}
                       onChange={(e) => set(`ctaLabel${suffix}` as keyof HeroSlide, e.target.value as never)} />
                   </Field>
-                  <Field label="Alt text (for screen readers)">
+                  <Field label={t(locale, "hp.f.alt")}>
                     <Input value={form[`alt${suffix}` as keyof HeroSlide] as string ?? ""} maxLength={255}
                       onChange={(e) => set(`alt${suffix}` as keyof HeroSlide, e.target.value as never)} />
                   </Field>
@@ -406,43 +410,43 @@ function SlideDialog({ slide, onClose, onSaved }: { slide: HeroSlide; onClose: (
             })}
           </Tabs>
 
-          <Field label="Button link (CTA URL)">
+          <Field label={t(locale, "hp.f.ctaUrl")}>
             <Input placeholder="/services or https://…" value={form.ctaUrl ?? ""} onChange={(e) => set("ctaUrl", e.target.value)} />
-            <span className="text-xs text-muted-foreground">A site path like <code>/services</code> or a full <code>https://</code> URL.</span>
+            <span className="text-xs text-muted-foreground" dangerouslySetInnerHTML={{ __html: t(locale, "hp.ctaHelp") }} />
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Transition">
+            <Field label={t(locale, "hp.f.transition")}>
               <Select value={form.transition} onValueChange={(v) => set("transition", v as HeroTransition)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{TRANSITIONS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+                <SelectContent>{TRANSITIONS.map((tr) => <SelectItem key={tr} value={tr}>{tr}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field label={`Duration: ${form.durationMs ? (form.durationMs / 1000).toFixed(1) + "s" : "default"}`}>
+            <Field label={t(locale, "hp.f.duration", { v: form.durationMs ? (form.durationMs / 1000).toFixed(1) + "s" : t(locale, "hp.durationDefault") })}>
               <input type="range" min={2000} max={15000} step={500} value={form.durationMs ?? 6000} onChange={(e) => set("durationMs", Number(e.target.value))} className="accent-primary" />
-              <button type="button" className="w-fit text-xs text-primary underline" onClick={() => set("durationMs", null)}>Use global default</button>
+              <button type="button" className="w-fit text-xs text-primary underline" onClick={() => set("durationMs", null)}>{t(locale, "hp.useGlobal")}</button>
             </Field>
           </div>
 
-          <Field label={`Overlay darkness: ${Math.round(form.overlayOpacity * 100)}%`}>
+          <Field label={t(locale, "hp.f.overlay", { v: Math.round(form.overlayOpacity * 100) })}>
             <input type="range" min={0} max={0.8} step={0.05} value={form.overlayOpacity} onChange={(e) => set("overlayOpacity", Number(e.target.value))} className="accent-primary" />
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={`Focal point X: ${form.focalX}%`}>
+            <Field label={t(locale, "hp.f.focalX", { v: form.focalX })}>
               <input type="range" min={0} max={100} value={form.focalX} onChange={(e) => set("focalX", Number(e.target.value))} className="accent-primary" />
             </Field>
-            <Field label={`Focal point Y: ${form.focalY}%`}>
+            <Field label={t(locale, "hp.f.focalY", { v: form.focalY })}>
               <input type="range" min={0} max={100} value={form.focalY} onChange={(e) => set("focalY", Number(e.target.value))} className="accent-primary" />
             </Field>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Show from (optional)">
+            <Field label={t(locale, "hp.f.showFrom")}>
               <Input type="datetime-local" value={toDatetimeLocal(form.startsAt)}
                 onChange={(e) => set("startsAt", e.target.value ? new Date(e.target.value).toISOString() : null)} />
             </Field>
-            <Field label="Show until (optional)">
+            <Field label={t(locale, "hp.f.showUntil")}>
               <Input type="datetime-local" value={toDatetimeLocal(form.endsAt)}
                 onChange={(e) => set("endsAt", e.target.value ? new Date(e.target.value).toISOString() : null)} />
             </Field>
@@ -450,8 +454,8 @@ function SlideDialog({ slide, onClose, onSaved }: { slide: HeroSlide; onClose: (
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={save.isPending}>Cancel</Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save slide"}</Button>
+          <Button variant="outline" onClick={onClose} disabled={save.isPending}>{t(locale, "common.cancel")}</Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? t(locale, "hp.saving") : t(locale, "hp.saveSlide")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

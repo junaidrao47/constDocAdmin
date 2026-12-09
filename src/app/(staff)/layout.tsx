@@ -4,10 +4,13 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { navForRole, STAFF_NAV } from "@/components/nav-config";
 import { useAuth } from "@/lib/auth-context";
+import { t, type MessageKey } from "@/lib/messages";
+import { useLocale } from "@/lib/use-locale";
 
 export default function StaffLayout({ children }: { children: React.ReactNode }) {
   const { session, isLoading, logout } = useAuth();
   const router = useRouter();
+  const locale = useLocale();
 
   if (isLoading) return <div className="min-h-screen bg-background" />;
   if (!session) {
@@ -28,9 +31,9 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
   return (
     <AppShell
       items={navForRole(STAFF_NAV, role)}
-      subtitle="Operations console"
+      subtitle={t(locale, "shell.subtitle.staff")}
       userLabel={session.user.name ?? session.user.email}
-      roleLabel={role}
+      roleLabel={t(locale, `role.${role}` as MessageKey)}
       onSignOut={() => {
         logout();
         router.replace("/staff/login");

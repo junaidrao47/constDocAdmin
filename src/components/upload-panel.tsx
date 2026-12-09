@@ -5,7 +5,9 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { messageForError } from "@/lib/errors";
+import { t } from "@/lib/messages";
 import { uploadWithProgress } from "@/lib/upload";
+import { useLocale } from "@/lib/use-locale";
 
 export interface UploadPanelProps {
   title: string;
@@ -31,6 +33,7 @@ export interface UploadPanelProps {
  * (the repo rule: build the upload UI once, never copy-paste it).
  */
 export function UploadPanel({ title, description, token, onDone, path, field, upload }: UploadPanelProps) {
+  const locale = useLocale();
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +53,7 @@ export function UploadPanel({ title, description, token, onDone, path, field, up
       } else if (path) {
         await uploadWithProgress({ path, file: selected, field, token, onProgress: setProgress, signal: controller.signal });
       }
-      toast.success(`${title} uploaded.`);
+      toast.success(t(locale, "up.uploaded", { title }));
       setProgress(null);
       setFile(null);
       onDone();
@@ -59,7 +62,7 @@ export function UploadPanel({ title, description, token, onDone, path, field, up
         setProgress(null);
         return;
       }
-      setError(messageForError(err, "The upload failed."));
+      setError(messageForError(err, t(locale, "up.failed")));
       setProgress(null);
     }
   }
@@ -96,7 +99,7 @@ export function UploadPanel({ title, description, token, onDone, path, field, up
 
       {!uploading && (
         <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => inputRef.current?.click()}>
-          <UploadCloud size={15} /> Choose or drop a file
+          <UploadCloud size={15} /> {t(locale, "up.choose")}
         </Button>
       )}
 
@@ -114,7 +117,7 @@ export function UploadPanel({ title, description, token, onDone, path, field, up
               size="icon"
               variant="ghost"
               className="h-6 w-6"
-              aria-label="Cancel upload"
+              aria-label={t(locale, "up.cancel")}
               onClick={() => controllerRef.current?.abort()}
             >
               <X size={14} />
@@ -130,7 +133,7 @@ export function UploadPanel({ title, description, token, onDone, path, field, up
           </p>
           {file && (
             <Button type="button" size="sm" variant="outline" onClick={() => void start(file)}>
-              Retry
+              {t(locale, "common.retry")}
             </Button>
           )}
         </div>

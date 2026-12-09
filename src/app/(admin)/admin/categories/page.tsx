@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -17,31 +17,44 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { apiRequest, ApiError } from "@/lib/api";
 import { messageForError } from "@/lib/errors";
+import { t, type Locale } from "@/lib/messages";
 import type { Category, Package, Service } from "@/lib/types";
 import { useListQuery } from "@/lib/use-list-query";
+import { useLocale } from "@/lib/use-locale";
 
 // Mirrors the backend CategoryCreateSchema bounds so a bad value is caught before the
 // round trip; the server still validates and its field errors land inline via FormDialog.
-const categoryFormSchema = z.object({
-  slug: z
-    .string()
-    .trim()
-    .min(1, "Slug is required")
-    .max(180, "Slug is too long")
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Lowercase letters, numbers and hyphens only"),
-  nameEn: z.string().trim().min(1, "English name is required").max(150, "Name is too long"),
-  nameEs: z.string().trim().min(1, "Spanish name is required").max(150, "Name is too long"),
-  descriptionEn: z.string().trim().max(2000, "Description is too long"),
-  descriptionEs: z.string().trim().max(2000, "Description is too long"),
-  icon: z.string().trim().max(60, "Icon name is too long"),
-  sortOrder: z
-    .number({ message: "Enter a sort order" })
-    .int("Whole number only")
-    .min(0, "Cannot be negative")
-    .max(100000, "Too large"),
-});
+// Built per-locale so validation messages render in the active language.
+function makeCategorySchema(locale: Locale) {
+  return z.object({
+    slug: z
+      .string()
+      .trim()
+      .min(1, t(locale, "cat.err.slugRequired"))
+      .max(180, t(locale, "cat.err.slugTooLong"))
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, t(locale, "cat.err.slugFormat")),
+    nameEn: z
+      .string()
+      .trim()
+      .min(1, t(locale, "cat.err.nameEnRequired"))
+      .max(150, t(locale, "cat.err.nameTooLong")),
+    nameEs: z
+      .string()
+      .trim()
+      .min(1, t(locale, "cat.err.nameEsRequired"))
+      .max(150, t(locale, "cat.err.nameTooLong")),
+    descriptionEn: z.string().trim().max(2000, t(locale, "cat.err.descTooLong")),
+    descriptionEs: z.string().trim().max(2000, t(locale, "cat.err.descTooLong")),
+    icon: z.string().trim().max(60, t(locale, "cat.err.iconTooLong")),
+    sortOrder: z
+      .number({ message: t(locale, "cat.err.sortNaN") })
+      .int(t(locale, "cat.err.sortInt"))
+      .min(0, t(locale, "cat.err.sortNeg"))
+      .max(100000, t(locale, "cat.err.sortMax")),
+  });
+}
 
-type CategoryFormValues = z.infer<typeof categoryFormSchema>;
+type CategoryFormValues = z.infer<ReturnType<typeof makeCategorySchema>>;
 
 const EMPTY_FORM: CategoryFormValues = {
   slug: "",
@@ -72,6 +85,8 @@ function nullIfBlank(value: string): string | null {
 
 export default function AdminCategoriesPage() {
   const client = useQueryClient();
+  const locale = useLocale();
+  const categoryFormSchema = useMemo(() => makeCategorySchema(locale), [locale]);
   const [editing, setEditing] = useState<Category | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [statusTarget, setStatusTarget] = useState<Category | null>(null);
@@ -123,7 +138,7 @@ export default function AdminCategoriesPage() {
         : apiRequest<Category>("/admin/categories", { method: "POST", body });
     },
     onSuccess: () => {
-      toast.success(editing ? "Category updated." : "Category created.");
+      toast.success(t(locale, editing ? "cat.toast.updated" : "cat.toast.created"));
       closeForm();
       void client.invalidateQueries({ queryKey: ["admin-categories"] });
     },
@@ -137,12 +152,12 @@ export default function AdminCategoriesPage() {
         body: JSON.stringify({ isActive }),
       }),
     onSuccess: (_result, variables) => {
-      toast.success(variables.isActive ? "Category activated." : "Category deactivated.");
+      toast.success(t(locale, variables.isActive ? "cat.toast.activated" : "cat.toast.deactivated"));
       setStatusTarget(null);
       setDeleteTarget(null);
       void client.invalidateQueries({ queryKey: ["admin-categories"] });
     },
-    onError: (error: unknown) => toast.error(messageForError(error, "Could not update the category.")),
+    onError: (error: unknown) => toast.error(messageForError(error, t(locale, "cat.toast.statusError"))),
   });
 
   const reorder = useMutation({
@@ -152,14 +167,14 @@ export default function AdminCategoriesPage() {
         body: JSON.stringify({ orderedIds }),
       }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["admin-categories"] }),
-    onError: (error: unknown) => toast.error(messageForError(error, "Could not reorder categories.")),
+    onError: (error: unknown) => toast.error(messageForError(error, t(locale, "cat.toast.reorderError"))),
   });
 
   const remove = useMutation({
     mutationFn: (category: Category) =>
       apiRequest(`/admin/categories/${category.id}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("Category deleted.");
+      toast.success(t(locale, "cat.toast.deleted"));
       setDeleteTarget(null);
       void client.invalidateQueries({ queryKey: ["admin-categories"] });
     },
@@ -201,7 +216,7 @@ export default function AdminCategoriesPage() {
   const columns: Column<Category>[] = [
     {
       id: "name",
-      header: "Name",
+      header: t(locale, "common.name"),
       cell: (row) => (
         <>
           <p className="font-medium">{row.nameEn}</p>
@@ -209,10 +224,10 @@ export default function AdminCategoriesPage() {
         </>
       ),
     },
-    { id: "slug", header: "Slug", cell: (row) => <span className="font-mono text-xs">{row.slug}</span>, hideBelow: "md" },
+    { id: "slug", header: t(locale, "field.slug"), cell: (row) => <span className="font-mono text-xs">{row.slug}</span>, hideBelow: "md" },
     {
       id: "icon",
-      header: "Icon",
+      header: t(locale, "cat.col.icon"),
       cell: (row) =>
         row.icon ? (
           <span className="text-xs">{row.icon}</span>
@@ -225,7 +240,7 @@ export default function AdminCategoriesPage() {
     },
     {
       id: "order",
-      header: "Order",
+      header: t(locale, "cat.col.order"),
       cell: (row) => {
         const index = list.rows.findIndex((r) => r.id === row.id);
         return (
@@ -235,7 +250,7 @@ export default function AdminCategoriesPage() {
               size="icon"
               variant="ghost"
               className="h-6 w-6"
-              aria-label={`Move ${row.nameEn} up`}
+              aria-label={t(locale, "cat.moveUp", { name: row.nameEn })}
               disabled={index <= 0 || reorder.isPending}
               onClick={() => move(row, -1)}
             >
@@ -245,7 +260,7 @@ export default function AdminCategoriesPage() {
               size="icon"
               variant="ghost"
               className="h-6 w-6"
-              aria-label={`Move ${row.nameEn} down`}
+              aria-label={t(locale, "cat.moveDown", { name: row.nameEn })}
               disabled={index === list.rows.length - 1 || reorder.isPending}
               onClick={() => move(row, 1)}
             >
@@ -257,13 +272,17 @@ export default function AdminCategoriesPage() {
     },
     {
       id: "items",
-      header: "Items",
+      header: t(locale, "cat.col.items"),
       cell: (row) => {
         const { serviceCount, packageCount } = countFor(row.id);
         return (
           <span className="text-xs text-muted-foreground">
-            {serviceCount} service{serviceCount === 1 ? "" : "s"} · {packageCount} package
-            {packageCount === 1 ? "" : "s"}
+            {t(locale, "cat.items", {
+              s: serviceCount,
+              s_plural: serviceCount === 1 ? "" : "s",
+              p: packageCount,
+              p_plural: packageCount === 1 ? "" : "s",
+            })}
           </span>
         );
       },
@@ -271,10 +290,10 @@ export default function AdminCategoriesPage() {
     },
     {
       id: "status",
-      header: "Status",
+      header: t(locale, "common.status"),
       cell: (row) => (
         <Badge variant={row.isActive ? "secondary" : "outline"}>
-          {row.isActive ? "Active" : "Inactive"}
+          {t(locale, row.isActive ? "common.active" : "common.inactive")}
         </Badge>
       ),
     },
@@ -283,22 +302,23 @@ export default function AdminCategoriesPage() {
   return (
     <div className="p-5 sm:p-8">
       <PageHeader
-        eyebrow="Catalogue"
-        title="Categories"
-        description="Every service and package belongs to exactly one category. Create categories before adding services or packages."
-        actions={<Button onClick={openCreate}>New category</Button>}
+        eyebrow={t(locale, "cat.eyebrow")}
+        title={t(locale, "nav.admin.categories")}
+        description={t(locale, "cat.description")}
+        actions={<Button onClick={openCreate}>{t(locale, "cat.new")}</Button>}
       />
 
       <DataTable
         columns={columns}
         state={list}
         rowKey={(row) => row.id}
-        noun="category"
-        emptyMessage="No categories yet. Create the first one to start building the catalogue."
+        noun={locale === "es" ? "categoría" : "category"}
+        nounPlural={locale === "es" ? "categorías" : "categories"}
+        emptyMessage={t(locale, "cat.empty")}
         actions={(row) => (
           <div className="flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="outline" onClick={() => openEdit(row)}>
-              Edit
+              {t(locale, "common.edit")}
             </Button>
             <Button
               size="sm"
@@ -308,7 +328,7 @@ export default function AdminCategoriesPage() {
                 setStatusTarget(row);
               }}
             >
-              {row.isActive ? "Deactivate" : "Activate"}
+              {t(locale, row.isActive ? "common.deactivate" : "common.activate")}
             </Button>
             <Button
               size="sm"
@@ -318,7 +338,7 @@ export default function AdminCategoriesPage() {
                 setDeleteTarget(row);
               }}
             >
-              Delete
+              {t(locale, "common.delete")}
             </Button>
           </div>
         )}
@@ -327,19 +347,19 @@ export default function AdminCategoriesPage() {
       <FormDialog
         open={showForm}
         onOpenChange={(open) => !open && closeForm()}
-        title={editing ? "Edit category" : "New category"}
-        description="Bilingual name and a URL slug. Both languages are required."
+        title={t(locale, editing ? "cat.formTitleEdit" : "cat.formTitleNew")}
+        description={t(locale, "cat.formDesc")}
         form={form}
         onSubmit={(values) => save.mutate(values)}
-        submitLabel={editing ? "Save changes" : "Create category"}
+        submitLabel={t(locale, editing ? "cat.submitEdit" : "cat.submitNew")}
         isPending={save.isPending}
         error={save.error ?? undefined}
       >
         <div className="grid gap-1.5">
           <label className="text-sm font-medium" htmlFor="category-slug">
-            Slug
+            {t(locale, "field.slug")}
           </label>
-          <Input id="category-slug" placeholder="e.g. permits" {...form.register("slug")} />
+          <Input id="category-slug" placeholder={t(locale, "cat.slugPlaceholder")} {...form.register("slug")} />
           {form.formState.errors.slug && (
             <span className="text-xs text-destructive">{form.formState.errors.slug.message}</span>
           )}
@@ -348,7 +368,7 @@ export default function AdminCategoriesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="category-name-en">
-              Name (English)
+              {t(locale, "field.nameEn")}
             </label>
             <Input id="category-name-en" {...form.register("nameEn")} />
             {form.formState.errors.nameEn && (
@@ -357,7 +377,7 @@ export default function AdminCategoriesPage() {
           </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="category-name-es">
-              Name (Spanish)
+              {t(locale, "field.nameEs")}
             </label>
             <Input id="category-name-es" {...form.register("nameEs")} />
             {form.formState.errors.nameEs && (
@@ -369,7 +389,7 @@ export default function AdminCategoriesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="category-desc-en">
-              Description (English)
+              {t(locale, "field.descEn")}
             </label>
             <Textarea id="category-desc-en" rows={2} {...form.register("descriptionEn")} />
             {form.formState.errors.descriptionEn && (
@@ -380,7 +400,7 @@ export default function AdminCategoriesPage() {
           </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="category-desc-es">
-              Description (Spanish)
+              {t(locale, "field.descEs")}
             </label>
             <Textarea id="category-desc-es" rows={2} {...form.register("descriptionEs")} />
             {form.formState.errors.descriptionEs && (
@@ -394,16 +414,16 @@ export default function AdminCategoriesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="category-icon">
-              Icon (optional)
+              {t(locale, "field.icon")}
             </label>
-            <Input id="category-icon" placeholder="e.g. file-text" {...form.register("icon")} />
+            <Input id="category-icon" placeholder={t(locale, "cat.iconPlaceholder")} {...form.register("icon")} />
             {form.formState.errors.icon && (
               <span className="text-xs text-destructive">{form.formState.errors.icon.message}</span>
             )}
           </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor="category-sort">
-              Sort order
+              {t(locale, "field.sortOrder")}
             </label>
             <Input
               id="category-sort"
@@ -425,13 +445,13 @@ export default function AdminCategoriesPage() {
         <ConfirmDialog
           open
           onOpenChange={(open) => !open && setStatusTarget(null)}
-          title={statusTarget.isActive ? "Deactivate this category?" : "Activate this category?"}
+          title={t(locale, statusTarget.isActive ? "cat.deactivateTitle" : "cat.activateTitle")}
           description={
             statusTarget.isActive
-              ? `${statusTarget.nameEn} will be hidden from the public catalogue. Services and packages in it are unaffected.`
-              : `${statusTarget.nameEn} will be available again.`
+              ? t(locale, "cat.deactivateDesc", { name: statusTarget.nameEn })
+              : t(locale, "cat.activateDesc", { name: statusTarget.nameEn })
           }
-          confirmLabel={statusTarget.isActive ? "Deactivate" : "Activate"}
+          confirmLabel={t(locale, statusTarget.isActive ? "common.deactivate" : "common.activate")}
           variant={statusTarget.isActive ? "destructive" : "default"}
           isPending={setStatus.isPending}
           error={setStatus.error ?? undefined}
@@ -443,13 +463,13 @@ export default function AdminCategoriesPage() {
         <ConfirmDialog
           open
           onOpenChange={(open) => !open && setDeleteTarget(null)}
-          title="Delete this category?"
+          title={t(locale, "cat.deleteTitle")}
           description={
             deleteBlocked
-              ? messageForError(remove.error, "This category is still in use.")
-              : `${deleteTarget.nameEn} will be permanently removed. This cannot be undone.`
+              ? messageForError(remove.error, t(locale, "cat.deleteInUse"))
+              : t(locale, "cat.deleteDesc", { name: deleteTarget.nameEn })
           }
-          confirmLabel={deleteBlocked ? "Deactivate instead" : "Delete category"}
+          confirmLabel={t(locale, deleteBlocked ? "cat.deleteInstead" : "cat.deleteConfirm")}
           variant="destructive"
           isPending={deleteBlocked ? setStatus.isPending : remove.isPending}
           error={deleteBlocked ? undefined : (remove.error ?? undefined)}
